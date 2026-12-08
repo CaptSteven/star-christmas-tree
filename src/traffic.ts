@@ -171,8 +171,13 @@ declare global {
   }
 }
 
+export function isInsideBilibiliToy(): boolean {
+  if (typeof window === 'undefined') return false;
+  return /(^|\.)(bilibili\.com|bilibilitoy\.com)$/i.test(window.location.hostname);
+}
+
 export function getToySdk(): BilibiliToySdk | null {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined' || !isInsideBilibiliToy()) return null;
   const sdk = window.toy;
   if (!sdk || typeof sdk !== 'object') return null;
   return sdk;

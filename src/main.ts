@@ -425,8 +425,16 @@ const applySafeArea = (state: { safeArea?: { bottom?: number; top?: number } } |
 };
 
 if (toySdk) {
-  toySdk.getContainerState?.().then(applySafeArea).catch(() => undefined);
-  toySdk.onContainerChange?.(applySafeArea);
+  try {
+    toySdk.getContainerState?.().then(applySafeArea).catch(() => undefined);
+  } catch {
+    // Non-fatal on web preview
+  }
+  try {
+    toySdk.onContainerChange?.(applySafeArea);
+  } catch {
+    // onContainerChange is only supported inside Bilibili App container
+  }
 }
 
 async function initTrafficBinding(): Promise<void> {
