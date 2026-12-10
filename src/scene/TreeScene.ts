@@ -6,11 +6,14 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { TreeTheme } from '../themes';
 import { LayerBreakdown, TIER_CAPS } from '../traffic';
+import { XCommentItem } from '../xApi';
 import {
   AURORA_FRAGMENT_SHADER,
   AURORA_VERTEX_SHADER,
   BUBBLE_FRAGMENT_SHADER,
   BUBBLE_VERTEX_SHADER,
+  COMMENT_STAR_FRAGMENT_SHADER,
+  COMMENT_STAR_VERTEX_SHADER,
   SKY_FRAGMENT_SHADER,
   SKY_VERTEX_SHADER,
   STAR_FRAGMENT_SHADER,
@@ -166,6 +169,22 @@ export interface ArrivalCallback {
   (progress: number, done: boolean): void;
 }
 
+export interface ProjectedComment {
+  comment: XCommentItem;
+  x: number;
+  y: number;
+  opacity: number;
+  scale: number;
+  zIndex: number;
+}
+
+interface CommentAnchor {
+  comment: XCommentItem;
+  localPos: THREE.Vector3;
+  phase: number;
+  slotIndex: number;
+}
+
 export class TreeScene {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -187,6 +206,17 @@ export class TreeScene {
   private snowGeometry!: THREE.BufferGeometry;
   private snowVelocities!: Float32Array;
   private snowPhases!: Float32Array;
+
+  // 3D comment wish-star particles & projected whisper anchors
+  private commentPoints: THREE.Points | null = null;
+  private commentMaterial!: THREE.ShaderMaterial;
+  private commentAnchors: CommentAnchor[] = [];
+  private commentProjectionCb: ((items: ProjectedComment[]) => void) | null = null;
+  private commentsVisible = true;
+  private readonly tmpWorldPos = new THREE.Vector3();
+  private readonly tmpViewPos = new THREE.Vector3();
+  private readonly tmpCenterView = new THREE.Vector3();
+  private readonly tmpProjPos = new THREE.Vector3();
 
   private currentColors: ThemeColorsState;
   private targetColors: ThemeColorsState;
@@ -297,6 +327,7 @@ export class TreeScene {
     this.buildStardustBase();
     this.buildStarTree(pixelRatio);
     this.buildBubbleHalo(pixelRatio);
+    this.buildCommentParticles(pixelRatio);
     this.buildApexTopper();
     this.buildSnowflakes();
 
@@ -699,6 +730,132 @@ export class TreeScene {
     this.treeGroup.add(dustPoints);
   }
 
+  private buildCommentParticles(pixelRatio: number): void {
+    this.commentMaterial = new THREE.ShaderMaterial({
+      vertexShader: COMMENT_STAR_VERTEX_SHADER,
+      fragmentShader: COMMENT_STAR_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uPixelRatio: { value: pixelRatio },
+        uArrival: { value: 1 },
+        uCoreColor: { value: this.currentColors.topperCore.clone() },
+        uHaloColor: { value: this.currentColors.topperHalo.clone() },
+      },
+    });
+  }
+
+  /**
+   * Turns every real X reply comment into a glowing 3D wish-star ornament +
+   * trailing word-sparkle dust particles orbiting smoothly around the tree!
+   */
+  public setComments(comments: XCommentItem[]): void {
+    if (this.commentPoints) {
+      this.treeGroup.remove(this.commentPoints);
+      this.commentPoints.geometry.dispose();
+      this.commentPoints = null;
+    }
+    this.commentAnchors = [];
+
+    if (!comments.length) {
+      this.commentProjectionCb?.([]);
+      return;
+    }
+
+    const capped = comments.slice(0, 48);
+    const rand = mulberry32(739103 + capped.length * 131);
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5)); // ~2.39996 rad for maximally even 3D spacing
+
+    // Count total GPU vertices: 1 core star + trailing dust motes proportional to comment length/likes
+    const motesPerComment = capped.map((c) => {
+      const charFactor = Math.min(40, Math.max(12, Math.floor(c.text.length * 0.7)));
+      const likeBonus = Math.min(18, Math.floor(Math.sqrt(Math.max(0, c.likes))));
+      return 1 + charFactor + likeBonus;
+    });
+    const totalVerts = motesPerComment.reduce((acc, n) => acc + n, 0);
+
+    const positions = new Float32Array(totalVerts * 3);
+    const sizes = new Float32Array(totalVerts);
+    const phases = new Float32Array(totalVerts);
+    const isCores = new Float32Array(totalVerts);
+    const colorMixes = new Float32Array(totalVerts);
+
+    let ptr = 0;
+    for (let i = 0; i < capped.length; i++) {
+      const comment = capped[i];
+      // Distribute gracefully from lower-mid boughs up to near-crown
+      const frac = capped.length === 1 ? 0.52 : i / (capped.length - 1);
+      const h = 0.14 + frac * 0.74;
+      const coneR = coneRadiusAt(h);
+      const theta = i * goldenAngle + 0.45;
+      const r = coneR * 1.12 + 0.24 + (i % 3) * 0.08;
+
+      const ax = Math.cos(theta) * r;
+      const ay = TREE_BASE_Y + h * TREE_HEIGHT;
+      const az = Math.sin(theta) * r;
+      const phase = rand();
+
+      this.commentAnchors.push({
+        comment,
+        localPos: new THREE.Vector3(ax, ay, az),
+        phase,
+        slotIndex: i,
+      });
+
+      // Vertex 0: Radiant 8-ray celestial wish-star ornament core
+      positions[ptr * 3] = ax;
+      positions[ptr * 3 + 1] = ay;
+      positions[ptr * 3 + 2] = az;
+      sizes[ptr] = 24 + Math.min(14, Math.sqrt(Math.max(0, comment.likes)) * 1.6);
+      phases[ptr] = phase;
+      isCores[ptr] = 1;
+      colorMixes[ptr] = 0.65 + rand() * 0.35;
+      ptr++;
+
+      // Trailing word-sparkle dust particles curving gently behind the wish-star along the helix
+      const moteCount = motesPerComment[i] - 1;
+      for (let m = 0; m < moteCount; m++) {
+        const mt = (m + 1) / moteCount;
+        const trailAngle = theta - mt * 0.42 + (rand() - 0.5) * 0.14;
+        const trailR = r + (rand() - 0.5) * (0.14 + mt * 0.16);
+        const trailY = ay + (rand() - 0.5) * (0.14 + mt * 0.12) - mt * 0.04;
+
+        positions[ptr * 3] = Math.cos(trailAngle) * trailR;
+        positions[ptr * 3 + 1] = trailY;
+        positions[ptr * 3 + 2] = Math.sin(trailAngle) * trailR;
+        sizes[ptr] = (3.4 + rand() * 5.2) * (1.15 - mt * 0.48);
+        phases[ptr] = rand();
+        isCores[ptr] = 0;
+        colorMixes[ptr] = rand() * 0.85;
+        ptr++;
+      }
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+    geometry.setAttribute('aIsCore', new THREE.BufferAttribute(isCores, 1));
+    geometry.setAttribute('aColorMix', new THREE.BufferAttribute(colorMixes, 1));
+
+    this.commentPoints = new THREE.Points(geometry, this.commentMaterial);
+    this.commentPoints.renderOrder = 4;
+    this.treeGroup.add(this.commentPoints);
+  }
+
+  public setCommentProjectionCallback(cb: ((items: ProjectedComment[]) => void) | null): void {
+    this.commentProjectionCb = cb;
+  }
+
+  public setCommentsVisible(visible: boolean): void {
+    this.commentsVisible = visible;
+    if (!visible) {
+      this.commentProjectionCb?.([]);
+    }
+  }
+
   private buildApexTopper(): void {
     const geo = new THREE.PlaneGeometry(1, 1);
     this.topperMaterial = new THREE.ShaderMaterial({
@@ -817,6 +974,7 @@ export class TreeScene {
     this.starMaterial.uniforms.uPixelRatio.value = pixelRatio;
     this.bubbleMaterial.uniforms.uPixelRatio.value = pixelRatio;
     this.dustMaterial.uniforms.uPixelRatio.value = pixelRatio;
+    this.commentMaterial.uniforms.uPixelRatio.value = pixelRatio;
   };
 
   private updateSnow(dt: number, elapsed: number): void {
@@ -866,6 +1024,8 @@ export class TreeScene {
     this.currentColors.topperHalo.lerp(this.targetColors.topperHalo, t);
     this.topperMaterial.uniforms.uCoreColor.value.copy(this.currentColors.topperCore);
     this.topperMaterial.uniforms.uHaloColor.value.copy(this.currentColors.topperHalo);
+    this.commentMaterial.uniforms.uCoreColor.value.copy(this.currentColors.topperCore);
+    this.commentMaterial.uniforms.uHaloColor.value.copy(this.currentColors.topperHalo);
 
     this.currentColors.bgCenter.lerp(this.targetColors.bgCenter, t);
     this.currentColors.bgEdge.lerp(this.targetColors.bgEdge, t);
@@ -941,6 +1101,9 @@ export class TreeScene {
     this.dustMaterial.uniforms.uFillProgress.value = this.currentProgress.stardust;
     this.dustMaterial.uniforms.uArrival.value = this.arrivalValue;
 
+    this.commentMaterial.uniforms.uTime.value = elapsed;
+    this.commentMaterial.uniforms.uArrival.value = this.arrivalValue;
+
     const auroraVis =
       Math.pow(this.currentProgress.aurora, 0.72) *
       THREE.MathUtils.smoothstep(this.arrivalValue, 0.52, 0.98) *
@@ -962,7 +1125,68 @@ export class TreeScene {
 
     this.controls.update();
     this.composer.render();
+    this.emitCommentProjections(elapsed);
   };
+
+  private emitCommentProjections(elapsed: number): void {
+    if (!this.commentProjectionCb || !this.commentsVisible || this.commentAnchors.length === 0) {
+      return;
+    }
+
+    const reveal = THREE.MathUtils.smoothstep(this.arrivalValue, 0.72, 1.0);
+    if (reveal <= 0.01) {
+      this.commentProjectionCb([]);
+      return;
+    }
+
+    const width = this.container.clientWidth || window.innerWidth;
+    const height = this.container.clientHeight || window.innerHeight;
+    const total = this.commentAnchors.length;
+    // Show up to 14 well-spaced comment whispers at a time, gently rotating window when >14
+    const maxVisible = width < 640 ? 7 : 12;
+    const windowOffset = total > maxVisible ? Math.floor(elapsed / 9) * 3 : 0;
+
+    this.treeGroup.updateMatrixWorld();
+    const projected: ProjectedComment[] = [];
+
+    for (let k = 0; k < Math.min(total, maxVisible); k++) {
+      const idx = (k + windowOffset) % total;
+      const anchor = this.commentAnchors[idx];
+
+      this.tmpWorldPos.copy(anchor.localPos);
+      this.tmpWorldPos.y += Math.sin(elapsed * 1.15 + anchor.phase * 6.2831) * 0.065;
+      this.treeGroup.localToWorld(this.tmpWorldPos);
+
+      this.tmpViewPos.copy(this.tmpWorldPos).applyMatrix4(this.camera.matrixWorldInverse);
+      this.tmpCenterView
+        .set(0, this.tmpWorldPos.y, 0)
+        .applyMatrix4(this.camera.matrixWorldInverse);
+
+      // Smoothly fade in on front hemisphere of the tree and dissolve smoothly behind it
+      const depthDelta = this.tmpViewPos.z - this.tmpCenterView.z;
+      const frontVis = THREE.MathUtils.smoothstep(depthDelta, -0.15, 1.35);
+      if (frontVis <= 0.02) continue;
+
+      this.tmpProjPos.copy(this.tmpWorldPos).project(this.camera);
+      if (this.tmpProjPos.z < -1 || this.tmpProjPos.z > 1) continue;
+
+      const sx = (this.tmpProjPos.x * 0.5 + 0.5) * width;
+      const sy = (-this.tmpProjPos.y * 0.5 + 0.5) * height;
+      // Keep cleanly away from top header & bottom dock
+      if (sx < 40 || sx > width - 40 || sy < 72 || sy > height - 108) continue;
+
+      projected.push({
+        comment: anchor.comment,
+        x: sx,
+        y: sy,
+        opacity: frontVis * reveal * 0.92,
+        scale: 0.84 + frontVis * 0.18,
+        zIndex: Math.round(10 + frontVis * 30),
+      });
+    }
+
+    this.commentProjectionCb(projected);
+  }
 
   public dispose(): void {
     this.disposed = true;

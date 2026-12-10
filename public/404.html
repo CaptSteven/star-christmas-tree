@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>星愿圣诞树 · 正在点亮 X 帖子星愿…</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="星愿圣诞树 · 把 X 帖子的互动与评论变成圣诞树" />
+    <meta property="og:description" content="观看变树星、点赞变泡泡、转发变星砂、评论化作极光与环绕发光星语。" />
+    <meta property="og:image" content="https://captsteven.github.io/star-christmas-tree/poster.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="星愿圣诞树 · 把 X 帖子的互动与评论变成圣诞树" />
+    <meta name="twitter:description" content="把任意 X 帖子的观看、点赞、转发与真实评论内容变成 3D 发光粒子圣诞树。" />
+    <meta name="twitter:image" content="https://captsteven.github.io/star-christmas-tree/poster.png" />
+    <style>
+      html, body {
+        margin: 0;
+        height: 100%;
+        background: #040508;
+        color: rgba(240, 246, 255, 0.72);
+        font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        letter-spacing: 0.08em;
+      }
+    </style>
+    <script>
+      (function () {
+        var raw = decodeURIComponent(window.location.pathname || '') + ' ' + decodeURIComponent(window.location.hash || '');
+        var match = raw.match(/(?:(?:https?:\/{1,2})?(?:(?:www|mobile)\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com\/)?([A-Za-z0-9_]{1,32})\/status(?:es)?\/(\d{1,22})/i);
+        var base = '/star-christmas-tree/';
+        if (!window.location.pathname.startsWith(base)) {
+          base = '/';
+        }
+        var targetParams = new URLSearchParams();
+        var currentParams = new URLSearchParams(window.location.search);
+        if (currentParams.get('style')) targetParams.set('style', currentParams.get('style'));
+        if (currentParams.get('instant')) targetParams.set('instant', currentParams.get('instant'));
+
+        if (match) {
+          var canonical = 'https://x.com/' + match[1] + '/status/' + match[2];
+          targetParams.set('x', canonical);
+          window.location.replace(base + '?' + targetParams.toString());
+        } else {
+          window.location.replace(base);
+        }
+      })();
+    </script>
+  </head>
+  <body>✦ 正在点亮你的星愿圣诞树…</body>
+</html>

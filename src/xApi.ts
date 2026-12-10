@@ -1,0 +1,393 @@
+export interface XCommentItem {
+  id: string;
+  authorName: string;
+  handle: string;
+  avatarUrl: string;
+  text: string;
+  likes: number;
+  createdTimestamp: number;
+}
+
+export interface XPostData {
+  id: string;
+  url: string;
+  text: string;
+  authorName: string;
+  handle: string;
+  avatarUrl: string;
+  views: number | null;
+  likes: number;
+  reposts: number;
+  replies: number;
+  bookmarks: number;
+  comments: XCommentItem[];
+}
+
+export interface ParsedXTarget {
+  tweetId: string;
+  screenName?: string;
+  canonicalUrl: string;
+}
+
+/**
+ * Extracts a tweet ID and optional screen name from any X / Twitter URL format,
+ * including path-appended forms where browsers/servers collapse `https://` to `https:/`.
+ */
+export function parseXTarget(rawInput: string): ParsedXTarget | null {
+  if (!rawInput) return null;
+  let cleaned = rawInput.trim();
+  try {
+    cleaned = decodeURIComponent(cleaned);
+  } catch {
+    // keep raw if malformed percent-encoding
+  }
+
+  // Match full or partial x.com / twitter.com / fxtwitter.com / vxtwitter.com status URLs
+  const urlMatch = cleaned.match(
+    /(?:(?:https?:\/{1,2})?(?:(?:www|mobile)\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com\/)?([A-Za-z0-9_]{1,32})\/status(?:es)?\/(\d{1,22})/i
+  );
+  if (urlMatch) {
+    const screenName = urlMatch[1];
+    const tweetId = urlMatch[2];
+    return {
+      tweetId,
+      screenName: screenName.toLowerCase() === 'i' ? undefined : screenName,
+      canonicalUrl: `https://x.com/${screenName}/status/${tweetId}`,
+    };
+  }
+
+  // Match bare /status/<id> or pure tweet ID when explicitly passed in ?x=
+  const statusOnly = cleaned.match(/status(?:es)?\/(\d{1,22})/i);
+  if (statusOnly) {
+    const tweetId = statusOnly[1];
+    return {
+      tweetId,
+      canonicalUrl: `https://x.com/i/status/${tweetId}`,
+    };
+  }
+
+  if (/^\d{1,22}$/.test(cleaned)) {
+    return {
+      tweetId: cleaned,
+      canonicalUrl: `https://x.com/i/status/${cleaned}`,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Detects an X URL appended anywhere after our page URL:
+ * - `?x=https://x.com/user/status/123` (or `?url=`, `?tweet=`, `?post=`)
+ * - `?https://x.com/user/status/123` (bare query string)
+ * - `#https://x.com/user/status/123` (hash fragment)
+ * - `/star-christmas-tree/https://x.com/user/status/123` (direct path append)
+ */
+export function extractXTargetFromLocation(loc: Location = window.location): ParsedXTarget | null {
+  const params = new URLSearchParams(loc.search);
+  for (const key of ['x', 'url', 'tweet', 'post']) {
+    const val = params.get(key);
+    if (val) {
+      const parsed = parseXTarget(val);
+      if (parsed) return parsed;
+    }
+  }
+
+  // Bare query string like ?https://x.com/jack/status/20
+  if (loc.search && loc.search.length > 1) {
+    const rawQuery = loc.search.slice(1);
+    const parsed = parseXTarget(rawQuery);
+    if (parsed) return parsed;
+  }
+
+  // Hash fragment like #https://x.com/jack/status/20 or #x=...
+  if (loc.hash && loc.hash.length > 1) {
+    const rawHash = loc.hash.slice(1).replace(/^x=/i, '');
+    const parsed = parseXTarget(rawHash);
+    if (parsed) return parsed;
+  }
+
+  // Direct path append like /star-christmas-tree/https://x.com/user/status/123
+  if (loc.pathname && /status(?:es)?\/\d+/i.test(loc.pathname)) {
+    const parsed = parseXTarget(loc.pathname);
+    if (parsed) return parsed;
+  }
+
+  return null;
+}
+
+function decodeHtmlEntities(str: string): string {
+  return str
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+}
+
+function cleanReplyText(raw: string, rootHandle?: string): string {
+  let text = decodeHtmlEntities(raw || '');
+  // Remove leading @mentions (auto-prepended reply targets)
+  text = text.replace(/^(?:@[A-Za-z0-9_]+\s+)+/, '').trim();
+  if (rootHandle) {
+    const re = new RegExp(`^@${rootHandle}\\b\\s*`, 'i');
+    text = text.replace(re, '').trim();
+  }
+  // Remove bare t.co short media links at end
+  text = text.replace(/https?:\/\/t\.co\/[A-Za-z0-9]+/g, '').trim();
+  // Collapse whitespace / line breaks into clean single line
+  text = text.replace(/\s+/g, ' ').trim();
+  return text;
+}
+
+interface FxStatusObj {
+  id?: string;
+  url?: string;
+  text?: string;
+  views?: number | null;
+  likes?: number;
+  reposts?: number;
+  retweets?: number;
+  replies?: number;
+  bookmarks?: number;
+  created_timestamp?: number;
+  author?: {
+    name?: string;
+    screen_name?: string;
+    avatar_url?: string;
+  };
+}
+
+interface FxConversationResp {
+  code?: number;
+  status?: FxStatusObj | null;
+  tweet?: FxStatusObj | null;
+  replies?: FxStatusObj[] | null;
+  cursor?: { bottom?: string | null } | null;
+}
+
+function parseReplies(rawReplies: FxStatusObj[] | null | undefined, rootHandle?: string): XCommentItem[] {
+  if (!Array.isArray(rawReplies)) return [];
+  const seen = new Set<string>();
+  const items: XCommentItem[] = [];
+
+  for (const r of rawReplies) {
+    if (!r || typeof r !== 'object') continue;
+    const id = String(r.id || '');
+    if (id && seen.has(id)) continue;
+    if (id) seen.add(id);
+
+    const text = cleanReplyText(r.text || '', rootHandle);
+    if (!text || text.length === 0) continue;
+
+    items.push({
+      id: id || `reply_${items.length}`,
+      authorName: r.author?.name || r.author?.screen_name || 'X 用户',
+      handle: r.author?.screen_name || 'user',
+      avatarUrl: r.author?.avatar_url || '',
+      text,
+      likes: Number(r.likes) || 0,
+      createdTimestamp: Number(r.created_timestamp) || 0,
+    });
+  }
+
+  return items;
+}
+
+/**
+ * Fetches live X post metrics (views, likes, reposts, replies) AND actual reply comments
+ * directly in the browser via FxTwitter v2 conversation API (CORS enabled).
+ */
+export async function fetchXPostData(rawInput: string): Promise<XPostData> {
+  const target = parseXTarget(rawInput);
+  if (!target) {
+    throw new Error('请输入有效的 X 帖子链接（如 https://x.com/用户名/status/帖子ID）');
+  }
+
+  // Primary: FxTwitter v2 conversation endpoint (includes metrics + real reply comments!)
+  try {
+    const convRes = await fetch(
+      `https://api.fxtwitter.com/2/conversation/${encodeURIComponent(target.tweetId)}`,
+      { headers: { Accept: 'application/json' } }
+    );
+    if (convRes.ok) {
+      const data = (await convRes.json()) as FxConversationResp;
+      const st = data.status;
+      if (st && st.id) {
+        const rootHandle = st.author?.screen_name || target.screenName;
+        let comments = parseReplies(data.replies, rootHandle);
+
+        // Fetch 1 extra page of replies if cursor exists and we have fewer than 32 text replies
+        const nextCursor = data.cursor?.bottom;
+        if (nextCursor && comments.length < 32) {
+          try {
+            const page2Res = await fetch(
+              `https://api.fxtwitter.com/2/conversation/${encodeURIComponent(target.tweetId)}?cursor=${encodeURIComponent(nextCursor)}`,
+              { headers: { Accept: 'application/json' } }
+            );
+            if (page2Res.ok) {
+              const page2 = (await page2Res.json()) as FxConversationResp;
+              const more = parseReplies(page2.replies, rootHandle);
+              const existingIds = new Set(comments.map((c) => c.id));
+              for (const item of more) {
+                if (!existingIds.has(item.id)) {
+                  comments.push(item);
+                  existingIds.add(item.id);
+                }
+              }
+            }
+          } catch {
+            // Optional second page failure is non-fatal
+          }
+        }
+
+        // Prioritize richer & higher-liked comments, cap cleanly at 48 orbiting ornaments
+        comments = comments
+          .sort((a, b) => b.likes - a.likes || b.text.length - a.text.length)
+          .slice(0, 48);
+
+        return {
+          id: String(st.id),
+          url: st.url || target.canonicalUrl,
+          text: decodeHtmlEntities(st.text || '').replace(/\s+/g, ' ').trim(),
+          authorName: st.author?.name || rootHandle || 'X 用户',
+          handle: rootHandle || 'x',
+          avatarUrl: st.author?.avatar_url || '',
+          views: typeof st.views === 'number' && Number.isFinite(st.views) ? st.views : null,
+          likes: Number(st.likes) || 0,
+          reposts: Number(st.reposts ?? st.retweets) || 0,
+          replies: Number(st.replies) || comments.length,
+          bookmarks: Number(st.bookmarks) || 0,
+          comments,
+        };
+      }
+    }
+  } catch {
+    // Fall through to status-only endpoints
+  }
+
+  // Fallback 1: FxTwitter v1 status endpoint
+  const userSeg = target.screenName || 'i';
+  try {
+    const res = await fetch(
+      `https://api.fxtwitter.com/${encodeURIComponent(userSeg)}/status/${encodeURIComponent(target.tweetId)}`,
+      { headers: { Accept: 'application/json' } }
+    );
+    if (res.ok) {
+      const json = (await res.json()) as FxConversationResp;
+      const tw = json.tweet;
+      if (tw && tw.id) {
+        return {
+          id: String(tw.id),
+          url: tw.url || target.canonicalUrl,
+          text: decodeHtmlEntities(tw.text || '').replace(/\s+/g, ' ').trim(),
+          authorName: tw.author?.name || tw.author?.screen_name || 'X 用户',
+          handle: tw.author?.screen_name || userSeg,
+          avatarUrl: tw.author?.avatar_url || '',
+          views: typeof tw.views === 'number' && Number.isFinite(tw.views) ? tw.views : null,
+          likes: Number(tw.likes) || 0,
+          reposts: Number(tw.retweets ?? tw.reposts) || 0,
+          replies: Number(tw.replies) || 0,
+          bookmarks: Number(tw.bookmarks) || 0,
+          comments: [],
+        };
+      }
+    }
+  } catch {
+    // Fall through to VxTwitter
+  }
+
+  // Fallback 2: VxTwitter API
+  const vxRes = await fetch(
+    `https://api.vxtwitter.com/${encodeURIComponent(userSeg)}/status/${encodeURIComponent(target.tweetId)}`,
+    { headers: { Accept: 'application/json' } }
+  );
+  if (vxRes.ok) {
+    const vx = (await vxRes.json()) as {
+      tweetID?: string;
+      tweetURL?: string;
+      text?: string;
+      user_name?: string;
+      user_screen_name?: string;
+      user_profile_image_url?: string;
+      likes?: number;
+      retweets?: number;
+      replies?: number;
+    };
+    if (vx && vx.tweetID) {
+      return {
+        id: String(vx.tweetID),
+        url: vx.tweetURL || target.canonicalUrl,
+        text: decodeHtmlEntities(vx.text || '').replace(/\s+/g, ' ').trim(),
+        authorName: vx.user_name || vx.user_screen_name || 'X 用户',
+        handle: vx.user_screen_name || userSeg,
+        avatarUrl: vx.user_profile_image_url || '',
+        views: null,
+        likes: Number(vx.likes) || 0,
+        reposts: Number(vx.retweets) || 0,
+        replies: Number(vx.replies) || 0,
+        bookmarks: 0,
+        comments: [],
+      };
+    }
+  }
+
+  throw new Error('未能读取该 X 帖子（可能是私密账号、已删除或暂时限流）');
+}
+
+export const DEMO_X_COMMENTS: XCommentItem[] = [
+  {
+    id: 'demo-1',
+    authorName: '星海旅人',
+    handle: 'star_wanderer',
+    avatarUrl: '',
+    text: 'Merry Christmas! 愿今年所有的心愿都能发光 ✨',
+    likes: 128,
+    createdTimestamp: 0,
+  },
+  {
+    id: 'demo-2',
+    authorName: 'Luna',
+    handle: 'luna_dev',
+    avatarUrl: '',
+    text: '每一条转发和评论都变成星尘挂在树上，好浪漫',
+    likes: 94,
+    createdTimestamp: 0,
+  },
+  {
+    id: 'demo-3',
+    authorName: 'Aurora',
+    handle: 'aurora_sky',
+    avatarUrl: '',
+    text: '祝看到这棵圣诞树的每个人冬天温暖顺遂 ❄️',
+    likes: 76,
+    createdTimestamp: 0,
+  },
+  {
+    id: 'demo-4',
+    authorName: 'Nova',
+    handle: 'nova_pixel',
+    avatarUrl: '',
+    text: 'This particle tree is pure magic on X!',
+    likes: 62,
+    createdTimestamp: 0,
+  },
+  {
+    id: 'demo-5',
+    authorName: '冬日来信',
+    handle: 'winter_letter',
+    avatarUrl: '',
+    text: '把我们的祝福一起点亮极光吧 ～',
+    likes: 51,
+    createdTimestamp: 0,
+  },
+  {
+    id: 'demo-6',
+    authorName: 'Kira',
+    handle: 'kira_spark',
+    avatarUrl: '',
+    text: '在新的一年继续闪闪发光 ✦',
+    likes: 43,
+    createdTimestamp: 0,
+  },
+];

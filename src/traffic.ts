@@ -1,5 +1,22 @@
-export interface LayerBreakdown {
+export type TrafficMode = 'x' | 'video';
+
+export interface XMetricsInput {
   views: number;
+  likes: number;
+  reposts: number;
+  replies: number;
+  /** True when the tweet had no native views field (e.g. historic 2006 tweets) */
+  viewsEstimated?: boolean;
+}
+
+export interface LayerBreakdown {
+  mode: TrafficMode;
+  /** Headline total metric shown in dock */
+  views: number;
+  /** Raw source counts displayed in the 4 cards & arrival counter */
+  metricValues: [number, number, number, number];
+  metricLabels: [string, string, string, string];
+  /** Actual particle counts generated for each visual layer */
   stars: number;
   starsMax: number;
   bubbles: number;
@@ -12,9 +29,9 @@ export interface LayerBreakdown {
   bubblesProgress: number;
   stardustProgress: number;
   auroraProgress: number;
-  /** Extra shimmer boost when views surpass 100,000 */
+  /** Extra shimmer boost when engagement surpasses full-bloom thresholds */
   overdrive: number;
-  /** Active tier index 0..3 (which layer is currently filling or complete) */
+  /** Active tier index 0..3 */
   activeTier: number;
   stageLabel: string;
 }
@@ -29,6 +46,14 @@ export const TIER_CAPS = {
 export const MAX_TOTAL_TIER_VIEWS =
   TIER_CAPS.stars + TIER_CAPS.bubbles + TIER_CAPS.stardust + TIER_CAPS.aurora; // 100,000
 
+/** Reference targets for X 4-metric full bloom (small posts still bloom visibly via power curve!) */
+export const X_FULL_TARGETS = {
+  views: 25_000,
+  likes: 1_500,
+  reposts: 300,
+  replies: 80,
+} as const;
+
 export const TRAFFIC_PRESETS = [
   { label: '初芽', views: 500 },
   { label: '星树', views: 9_800 },
@@ -36,6 +61,89 @@ export const TRAFFIC_PRESETS = [
   { label: '星河', views: 66_000 },
   { label: '极光', views: 97_002 },
 ] as const;
+
+export const X_DEMO_PRESETS: Array<{ label: string; metrics: XMetricsInput }> = [
+  { label: '刚发出', metrics: { views: 320, likes: 18, reposts: 5, replies: 4 } },
+  { label: '小火', metrics: { views: 6_800, likes: 420, reposts: 76, replies: 24 } },
+  { label: '热帖', metrics: { views: 48_000, likes: 2_600, reposts: 420, replies: 96 } },
+  { label: '爆款', metrics: { views: 320_000, likes: 12_800, reposts: 2_400, replies: 580 } },
+];
+
+/**
+ * Smooth concave scaling: guarantees even small posts (e.g. 20 likes, 4 reposts, 3 replies)
+ * visibly bloom into particles while scaling richly up to viral posts.
+ */
+function smoothMetricProgress(value: number, target: number): number {
+  if (value <= 0) return 0;
+  const ratio = Math.min(1, value / target);
+  return Math.min(1, Math.max(0.035, Math.pow(ratio, 0.56)));
+}
+
+export function computeXLayerBreakdown(input: XMetricsInput): LayerBreakdown {
+  const rawViews = Math.max(0, Math.floor(Number.isFinite(input.views) ? input.views : 0));
+  const likes = Math.max(0, Math.floor(Number.isFinite(input.likes) ? input.likes : 0));
+  const reposts = Math.max(0, Math.floor(Number.isFinite(input.reposts) ? input.reposts : 0));
+  const replies = Math.max(0, Math.floor(Number.isFinite(input.replies) ? input.replies : 0));
+
+  // If historic tweet lacks native views, derive star volume gently from engagement
+  const effectiveViews =
+    rawViews > 0 ? rawViews : Math.max(likes * 18 + reposts * 40 + replies * 30, 0);
+
+  const starsProgress = smoothMetricProgress(effectiveViews, X_FULL_TARGETS.views);
+  const bubblesProgress = smoothMetricProgress(likes, X_FULL_TARGETS.likes);
+  const stardustProgress = smoothMetricProgress(reposts, X_FULL_TARGETS.reposts);
+  const auroraProgress = smoothMetricProgress(replies, X_FULL_TARGETS.replies);
+
+  const stars = Math.round(starsProgress * TIER_CAPS.stars);
+  const bubbles = Math.round(bubblesProgress * TIER_CAPS.bubbles);
+  const stardust = Math.round(stardustProgress * TIER_CAPS.stardust);
+  const aurora = Math.round(auroraProgress * TIER_CAPS.aurora);
+
+  const combinedHeat =
+    effectiveViews / X_FULL_TARGETS.views +
+    likes / X_FULL_TARGETS.likes +
+    reposts / X_FULL_TARGETS.reposts +
+    replies / X_FULL_TARGETS.replies;
+  const overdrive = Math.min(1, Math.max(0, (combinedHeat - 4) / 8));
+
+  let activeTier = 0;
+  let stageLabel = '初绽微光';
+  if (replies > 0 && auroraProgress >= 0.72) {
+    activeTier = 3;
+    stageLabel = overdrive > 0.2 ? '极光盛放' : '星语极光';
+  } else if (reposts > 0 && stardustProgress >= 0.45) {
+    activeTier = 2;
+    stageLabel = '星河涌动';
+  } else if (likes > 0 && bubblesProgress >= 0.3) {
+    activeTier = 1;
+    stageLabel = '泡泡轻舞';
+  } else if (effectiveViews >= 1_500) {
+    activeTier = 0;
+    stageLabel = '繁星成形';
+  }
+
+  return {
+    mode: 'x',
+    views: effectiveViews,
+    metricValues: [effectiveViews, likes, reposts, replies],
+    metricLabels: ['观看 · 树星', '点赞 · 泡泡', '转发 · 星砂', '评论 · 极光'],
+    stars,
+    starsMax: TIER_CAPS.stars,
+    bubbles,
+    bubblesMax: TIER_CAPS.bubbles,
+    stardust,
+    stardustMax: TIER_CAPS.stardust,
+    aurora,
+    auroraMax: TIER_CAPS.aurora,
+    starsProgress,
+    bubblesProgress,
+    stardustProgress,
+    auroraProgress,
+    overdrive,
+    activeTier,
+    stageLabel,
+  };
+}
 
 export function computeLayerBreakdown(rawViews: number): LayerBreakdown {
   const views = Math.max(0, Math.floor(Number.isFinite(rawViews) ? rawViews : 0));
@@ -69,7 +177,10 @@ export function computeLayerBreakdown(rawViews: number): LayerBreakdown {
   }
 
   return {
+    mode: 'video',
     views,
+    metricValues: [stars, bubbles, stardust, aurora],
+    metricLabels: ['树星', '泡泡', '星砂', '极光'],
     stars,
     starsMax: TIER_CAPS.stars,
     bubbles,
@@ -221,12 +332,6 @@ function parseToyVideoItem(item: ToyAuthorVideoItem, authorName = ''): VideoStat
   };
 }
 
-/**
- * Automatically reads the Toy author's real video play count inside Bilibili Toy runtime.
- * - If a specific BV ID is given, queries `window.toy.getAuthorVideos`.
- * - Otherwise queries `window.toy.getAuthorVideoRange` (past 360 days) and picks the
- *   matching Christmas-tree video (or latest published video).
- */
 export async function fetchAuthorVideoFromToySdk(preferredBvid?: string): Promise<VideoStatsResult | null> {
   const sdk = getToySdk();
   if (!sdk) return null;
@@ -249,7 +354,7 @@ export async function fetchAuthorVideoFromToySdk(preferredBvid?: string): Promis
         if (parsed) return parsed;
       }
     } catch {
-      // Fall through to range query or proxy
+      // Fall through
     }
   }
 
@@ -260,7 +365,6 @@ export async function fetchAuthorVideoFromToySdk(preferredBvid?: string): Promis
       const resp = await sdk.getAuthorVideoRange({ start: startSec, end: nowSec });
       const list = extractVideoList(resp);
       if (list.length > 0) {
-        // Prefer a video whose title mentions Christmas tree / star tree, otherwise newest video
         const sorted = [...list].sort(
           (a, b) => Number(b.pubdate ?? b.created ?? 0) - Number(a.pubdate ?? a.created ?? 0)
         );
@@ -327,7 +431,7 @@ function fetchBilibiliViaJsonp(bvid: string, timeoutMs = 6000): Promise<VideoSta
 
     script.onerror = () => {
       cleanup();
-      reject(new Error('浏览器拦截了跨域接口，发布到 B 站 Toy 后将通过官方 SDK 自动读取播放量'));
+      reject(new Error('浏览器拦截了跨域接口，可直接粘贴 X 帖子链接或拖动滑块体验'));
     };
 
     script.src = `https://api.bilibili.com/x/web-interface/view?bvid=${encodeURIComponent(bvid)}&jsonp=jsonp&callback=${cbName}`;
@@ -335,12 +439,6 @@ function fetchBilibiliViaJsonp(bvid: string, timeoutMs = 6000): Promise<VideoSta
   });
 }
 
-/**
- * Fetches video traffic for a specific Bilibili BV number:
- * 1) Inside Bilibili Toy runtime, uses official `window.toy.getAuthorVideos` (author's own videos).
- * 2) In local dev server, uses the `/api/bili` Vite proxy.
- * 3) On public static hosting (e.g. GitHub Pages), falls back to Bilibili public JSONP endpoint.
- */
 export async function fetchBilibiliVideoStats(rawInput: string): Promise<VideoStatsResult> {
   const bvid = extractBvid(rawInput);
   if (!bvid) {
@@ -364,11 +462,10 @@ export async function fetchBilibiliVideoStats(rawInput: string): Promise<VideoSt
         if (parsed) return parsed;
       }
     } catch {
-      // Fall through to proxy or JSONP outside Bilibili Toy
+      // Fall through
     }
   }
 
-  // Try local dev proxy first when running on localhost
   const isLocal =
     typeof window !== 'undefined' &&
     /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);

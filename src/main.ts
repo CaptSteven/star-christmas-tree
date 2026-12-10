@@ -1,28 +1,46 @@
-import { TreeScene } from './scene/TreeScene';
+import { ProjectedComment, TreeScene } from './scene/TreeScene';
 import { getThemeById, TREE_THEMES, TreeTheme } from './themes';
 import {
   computeLayerBreakdown,
+  computeXLayerBreakdown,
   DEFAULT_BOUND_BVID,
+  extractBvid,
   fetchAuthorVideoFromToySdk,
   fetchBilibiliVideoStats,
   formatCompactViews,
   formatNumber,
   getToySdk,
+  LayerBreakdown,
   sliderToViews,
   TRAFFIC_PRESETS,
+  TrafficMode,
   VideoStatsResult,
   viewsToSlider,
+  X_DEMO_PRESETS,
+  XMetricsInput,
 } from './traffic';
+import {
+  DEMO_X_COMMENTS,
+  extractXTargetFromLocation,
+  fetchXPostData,
+  parseXTarget,
+  XCommentItem,
+  XPostData,
+} from './xApi';
 
 const STORAGE_KEY_THEME = 'star_tree_theme_v1';
 const STORAGE_KEY_VIEWS = 'star_tree_views_v1';
+const PUBLIC_BASE_URL = 'https://captsteven.github.io/star-christmas-tree/';
+// Real public X post with views + likes + reposts + rich replies for one-click preview
+const SAMPLE_REAL_X_POST = 'https://x.com/derbederdusler/status/1770888775830262034';
 
-// Read optional URL params (?views=97002&style=frost-crystal&bvid=BV...)
+// Read URL parameters & path-appended X URLs
 const params = new URLSearchParams(window.location.search);
 const paramViews = params.get('views');
 const paramStyle = params.get('style');
 const paramBvid = params.get('bvid');
 const skipArrival = params.get('instant') === '1';
+const initialXTarget = extractXTargetFromLocation(window.location);
 
 const initialViews = (() => {
   if (paramViews !== null && !Number.isNaN(Number(paramViews))) {
@@ -32,12 +50,27 @@ const initialViews = (() => {
   if (saved !== null && !Number.isNaN(Number(saved))) {
     return Math.max(0, Math.floor(Number(saved)));
   }
-  return 97_002;
+  return 48_000;
 })();
 
 let currentTheme: TreeTheme = getThemeById(paramStyle ?? localStorage.getItem(STORAGE_KEY_THEME));
+let currentMode: TrafficMode = paramBvid ? 'video' : 'x';
 let currentViews = initialViews;
+let currentXMetrics: XMetricsInput = {
+  views: 48_000,
+  likes: 2_600,
+  reposts: 420,
+  replies: 96,
+};
+let currentBreakdown: LayerBreakdown =
+  currentMode === 'x'
+    ? computeXLayerBreakdown(currentXMetrics)
+    : computeLayerBreakdown(currentViews);
+
+let boundXPost: XPostData | null = null;
 let boundVideo: VideoStatsResult | null = null;
+let activeComments: XCommentItem[] = [...DEMO_X_COMMENTS];
+let showCommentWhispers = true;
 let autoRotate = true;
 let liveStreamActive = false;
 let liveIntervalId: number | null = null;
@@ -46,12 +79,20 @@ let pureMode = false;
 
 // DOM refs
 const stageEl = document.getElementById('stage')!;
+const commentLayerEl = document.getElementById('comment-layer')!;
+const commentDetailEl = document.getElementById('comment-detail')!;
+const detailAuthorEl = document.getElementById('detail-author')!;
+const detailLikesEl = document.getElementById('detail-likes')!;
+const detailTextEl = document.getElementById('detail-text')!;
+const btnCloseDetail = document.getElementById('btn-close-detail') as HTMLButtonElement;
+
 const themeTagEl = document.getElementById('theme-tag')!;
 const metaTextEl = document.getElementById('meta-text')!;
 const swatchesEl = document.getElementById('theme-swatches')!;
 const dockViewsEl = document.getElementById('dock-views')!;
 const dockStageEl = document.getElementById('dock-stage')!;
 const btnTraffic = document.getElementById('btn-traffic') as HTMLButtonElement;
+const btnComments = document.getElementById('btn-comments') as HTMLButtonElement;
 const btnLive = document.getElementById('btn-live') as HTMLButtonElement;
 const btnRotate = document.getElementById('btn-rotate') as HTMLButtonElement;
 const btnReplay = document.getElementById('btn-replay') as HTMLButtonElement;
@@ -59,19 +100,31 @@ const btnHideUi = document.getElementById('btn-hide-ui') as HTMLButtonElement;
 const btnRestoreUi = document.getElementById('btn-restore-ui') as HTMLButtonElement;
 const btnClosePanel = document.getElementById('btn-close-panel') as HTMLButtonElement;
 const trafficPanel = document.getElementById('traffic-panel')!;
-const boundVideoLabel = document.getElementById('bound-video-label')!;
+const boundSourceLabel = document.getElementById('bound-source-label')!;
 const viewsInput = document.getElementById('views-input') as HTMLInputElement;
 const viewsSlider = document.getElementById('views-slider') as HTMLInputElement;
 const presetRow = document.getElementById('preset-row')!;
-const biliForm = document.getElementById('bili-form') as HTMLFormElement;
-const biliInput = document.getElementById('bili-input') as HTMLInputElement;
-const btnBiliSync = document.getElementById('btn-bili-sync') as HTMLButtonElement;
-const biliStatus = document.getElementById('bili-status')!;
+const sourceForm = document.getElementById('source-form') as HTMLFormElement;
+const sourceInput = document.getElementById('source-input') as HTMLInputElement;
+const btnSourceSync = document.getElementById('btn-source-sync') as HTMLButtonElement;
+const sourceStatus = document.getElementById('source-status')!;
+const wishForm = document.getElementById('wish-form') as HTMLFormElement;
+const wishInput = document.getElementById('wish-input') as HTMLInputElement;
+const btnCopyLink = document.getElementById('btn-copy-link') as HTMLButtonElement;
+const btnShareX = document.getElementById('btn-share-x') as HTMLButtonElement;
+const btnDemoX = document.getElementById('btn-demo-x') as HTMLButtonElement;
 const gestureHint = document.getElementById('gesture-hint')!;
 
 // Arrival overlay elements
 const arrivalOverlay = document.getElementById('arrival-overlay')!;
+const arrivalCaptionEl = document.getElementById('arrival-caption')!;
 const arrivalCells = Array.from(arrivalOverlay.querySelectorAll<HTMLElement>('.arrival-cell'));
+const arrLabels = [
+  document.getElementById('arr-label-0')!,
+  document.getElementById('arr-label-1')!,
+  document.getElementById('arr-label-2')!,
+  document.getElementById('arr-label-3')!,
+];
 const arrNums = [
   document.getElementById('arr-stars')!,
   document.getElementById('arr-bubbles')!,
@@ -87,6 +140,12 @@ const arrBars = [
 
 // Panel tier elements
 const tierChips = Array.from(trafficPanel.querySelectorAll<HTMLElement>('.tier-chip'));
+const tierLabels = [
+  document.getElementById('tier-label-0')!,
+  document.getElementById('tier-label-1')!,
+  document.getElementById('tier-label-2')!,
+  document.getElementById('tier-label-3')!,
+];
 const tierVals = [
   document.getElementById('tier-val-0')!,
   document.getElementById('tier-val-1')!,
@@ -101,8 +160,88 @@ const tierProgs = [
 ];
 
 // Create 3D scene
-const initialBreakdown = computeLayerBreakdown(currentViews);
-const treeScene = new TreeScene(stageEl, currentTheme, initialBreakdown);
+const treeScene = new TreeScene(stageEl, currentTheme, currentBreakdown);
+
+// Pool of lightweight DOM whisper buttons synced to 3D projected coordinates
+const whisperNodes = new Map<string, HTMLButtonElement>();
+
+function showCommentDetail(c: XCommentItem): void {
+  detailAuthorEl.textContent = `${c.authorName} · @${c.handle}`;
+  detailLikesEl.textContent = c.likes > 0 ? `♥ ${formatCompactViews(c.likes)}` : '✧ 星愿评论';
+  detailTextEl.textContent = c.text;
+  commentDetailEl.hidden = false;
+  if (panelOpen) {
+    setPanelOpen(false);
+  }
+}
+
+function renderProjectedComments(items: ProjectedComment[]): void {
+  if (!showCommentWhispers || pureMode || panelOpen) {
+    for (const node of whisperNodes.values()) {
+      node.style.opacity = '0';
+      node.style.pointerEvents = 'none';
+    }
+    return;
+  }
+
+  const activeIds = new Set<string>();
+  for (const item of items) {
+    const id = item.comment.id;
+    activeIds.add(id);
+
+    let btn = whisperNodes.get(id);
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'comment-whisper';
+
+      const star = document.createElement('span');
+      star.className = 'whisper-star';
+      star.textContent = '✧';
+
+      const text = document.createElement('span');
+      text.className = 'whisper-text';
+      text.textContent = item.comment.text;
+
+      const handle = document.createElement('span');
+      handle.className = 'whisper-handle';
+      handle.textContent = `@${item.comment.handle}`;
+
+      btn.append(star, text, handle);
+      const captured = item.comment;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showCommentDetail(captured);
+      });
+      commentLayerEl.appendChild(btn);
+      whisperNodes.set(id, btn);
+    }
+
+    btn.style.transform = `translate3d(${(item.x + 12).toFixed(1)}px, ${(item.y - 14).toFixed(1)}px, 0) scale(${item.scale.toFixed(3)})`;
+    btn.style.opacity = item.opacity.toFixed(3);
+    btn.style.zIndex = String(item.zIndex);
+    btn.style.pointerEvents = item.opacity > 0.25 ? 'auto' : 'none';
+  }
+
+  for (const [id, node] of whisperNodes.entries()) {
+    if (!activeIds.has(id)) {
+      node.style.opacity = '0';
+      node.style.pointerEvents = 'none';
+    }
+  }
+}
+
+function setActiveComments(comments: XCommentItem[]): void {
+  activeComments = comments;
+  // Clear old DOM whisper pool so new comment texts render cleanly
+  for (const node of whisperNodes.values()) {
+    node.remove();
+  }
+  whisperNodes.clear();
+  treeScene.setComments(activeComments);
+}
+
+treeScene.setCommentProjectionCallback(renderProjectedComments);
 
 function applyThemeAccent(theme: TreeTheme): void {
   document.documentElement.style.setProperty('--accent', theme.accent);
@@ -145,67 +284,90 @@ function selectTheme(theme: TreeTheme): void {
 
 function renderPresets(): void {
   presetRow.innerHTML = '';
-  for (const preset of TRAFFIC_PRESETS) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'preset-chip';
-    btn.dataset.views = String(preset.views);
-    btn.textContent = `${preset.label} ${formatCompactViews(preset.views)}`;
-    btn.addEventListener('click', () => {
-      stopLiveStream();
-      boundVideo = null;
-      updateMetaSubtitle();
-      setViews(preset.views);
-    });
-    presetRow.appendChild(btn);
+  if (currentMode === 'x') {
+    for (const preset of X_DEMO_PRESETS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preset-chip';
+      btn.dataset.views = String(preset.metrics.views);
+      btn.textContent = `${preset.label} ${formatCompactViews(preset.metrics.views)}`;
+      btn.addEventListener('click', () => {
+        stopLiveStream();
+        boundXPost = null;
+        boundVideo = null;
+        applyXMetrics({ ...preset.metrics });
+        if (activeComments.length === 0) {
+          setActiveComments([...DEMO_X_COMMENTS]);
+        }
+        updateMetaSubtitle();
+      });
+      presetRow.appendChild(btn);
+    }
+  } else {
+    for (const preset of TRAFFIC_PRESETS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preset-chip';
+      btn.dataset.views = String(preset.views);
+      btn.textContent = `${preset.label} ${formatCompactViews(preset.views)}`;
+      btn.addEventListener('click', () => {
+        stopLiveStream();
+        boundVideo = null;
+        applyVideoViews(preset.views);
+        updateMetaSubtitle();
+      });
+      presetRow.appendChild(btn);
+    }
   }
 }
 
 function updateMetaSubtitle(): void {
-  if (boundVideo) {
+  if (boundXPost) {
+    const commentNote =
+      boundXPost.comments.length > 0 ? ` · ${boundXPost.comments.length} 条星语环绕` : '';
+    metaTextEl.textContent = `X @${boundXPost.handle} · ${formatCompactViews(currentBreakdown.views)} 观看${commentNote}`;
+    const previewText = boundXPost.text
+      ? `「${boundXPost.text.slice(0, 34)}${boundXPost.text.length > 34 ? '…' : ''}」`
+      : boundXPost.url;
+    boundSourceLabel.textContent = `已联动 @${boundXPost.handle}：${previewText}`;
+  } else if (boundVideo) {
     const suffix = liveStreamActive ? ' · 实时增长中' : '';
     metaTextEl.textContent = `${boundVideo.title}${suffix}`;
-    boundVideoLabel.textContent = `已绑定：${boundVideo.title}${boundVideo.author ? ` · UP ${boundVideo.author}` : ''}`;
+    boundSourceLabel.textContent = `已绑定 B 站：${boundVideo.title}${boundVideo.author ? ` · UP ${boundVideo.author}` : ''}`;
   } else if (liveStreamActive) {
-    metaTextEl.textContent = `实时流量涌入中 · ${formatNumber(currentViews)} 播放`;
-    boundVideoLabel.textContent = '正在模拟视频播放量实时增长，星叶持续绽放';
+    metaTextEl.textContent = `实时互动涌入中 · ${formatNumber(currentBreakdown.views)} 观看`;
+    boundSourceLabel.textContent = '正在模拟互动数据实时增长，四层粒子同步绽放';
   } else {
-    metaTextEl.textContent = `视频每播放一次 · 点亮一片星叶`;
-    boundVideoLabel.textContent = '拖动滑块体验不同播放量，或绑定 B 站 BV 号';
+    metaTextEl.textContent = '网址后接 X 帖子链接 · 把互动与评论变成圣诞树';
+    boundSourceLabel.textContent = '在网址后接上任意 X 链接，或直接粘贴到下方同步';
   }
 }
 
-function setViews(views: number, options: { syncInput?: boolean; syncSlider?: boolean } = {}): void {
-  currentViews = Math.max(0, Math.floor(views));
-  localStorage.setItem(STORAGE_KEY_VIEWS, String(currentViews));
-
-  const bd = computeLayerBreakdown(currentViews);
+function renderBreakdown(bd: LayerBreakdown, options: { syncInput?: boolean; syncSlider?: boolean } = {}): void {
+  currentBreakdown = bd;
   treeScene.setBreakdown(bd);
 
-  // Update dock display
-  dockViewsEl.textContent = formatNumber(currentViews);
+  dockViewsEl.textContent = formatNumber(bd.views);
   dockStageEl.textContent = bd.stageLabel;
 
-  // Update 4-tier breakdown chips
-  const counts = [bd.stars, bd.bubbles, bd.stardust, bd.aurora];
   const progs = [bd.starsProgress, bd.bubblesProgress, bd.stardustProgress, bd.auroraProgress];
   for (let i = 0; i < 4; i++) {
-    tierVals[i].textContent = formatNumber(counts[i]);
+    tierLabels[i].textContent = bd.metricLabels[i];
+    tierVals[i].textContent = formatCompactViews(bd.metricValues[i]);
     tierProgs[i].style.width = `${Math.round(progs[i] * 100)}%`;
-    tierChips[i].classList.toggle('is-lit', counts[i] > 0);
+    tierChips[i].classList.toggle('is-lit', bd.metricValues[i] > 0);
   }
 
   if (options.syncInput !== false) {
-    viewsInput.value = String(currentViews);
+    viewsInput.value = String(bd.views);
   }
   if (options.syncSlider !== false) {
-    viewsSlider.value = String(viewsToSlider(currentViews));
+    viewsSlider.value = String(viewsToSlider(bd.views));
   }
 
-  // Highlight closest preset if matched
   for (const el of Array.from(presetRow.querySelectorAll<HTMLButtonElement>('.preset-chip'))) {
     const pViews = Number(el.dataset.views);
-    el.classList.toggle('is-active', Math.abs(pViews - currentViews) <= 20);
+    el.classList.toggle('is-active', Math.abs(pViews - bd.views) <= 20);
   }
 
   if (liveStreamActive) {
@@ -213,11 +375,31 @@ function setViews(views: number, options: { syncInput?: boolean; syncSlider?: bo
   }
 }
 
+function applyXMetrics(metrics: XMetricsInput, options: { syncInput?: boolean; syncSlider?: boolean } = {}): void {
+  const modeChanged = currentMode !== 'x';
+  currentMode = 'x';
+  currentXMetrics = { ...metrics };
+  currentViews = metrics.views;
+  localStorage.setItem(STORAGE_KEY_VIEWS, String(currentViews));
+  if (modeChanged) renderPresets();
+  renderBreakdown(computeXLayerBreakdown(metrics), options);
+}
+
+function applyVideoViews(views: number, options: { syncInput?: boolean; syncSlider?: boolean } = {}): void {
+  const modeChanged = currentMode !== 'video';
+  currentMode = 'video';
+  currentViews = Math.max(0, Math.floor(views));
+  localStorage.setItem(STORAGE_KEY_VIEWS, String(currentViews));
+  if (modeChanged) renderPresets();
+  renderBreakdown(computeLayerBreakdown(currentViews), options);
+}
+
 function setPanelOpen(open: boolean): void {
   panelOpen = open;
   trafficPanel.hidden = !open;
   btnTraffic.setAttribute('aria-expanded', String(open));
   if (open) {
+    commentDetailEl.hidden = true;
     gestureHint.classList.add('is-faded');
   }
 }
@@ -228,6 +410,7 @@ function setPureMode(enabled: boolean): void {
   btnRestoreUi.hidden = !enabled;
   if (enabled) {
     setPanelOpen(false);
+    commentDetailEl.hidden = true;
   }
 }
 
@@ -249,9 +432,13 @@ function toggleLiveStream(): void {
     stopLiveStream();
     return;
   }
-  // If already maxed near 100k+, start fresh from a lively early growth point so user immediately sees the tree bloom!
-  if (currentViews >= 96_000) {
-    setViews(1_200);
+
+  if (currentMode === 'x') {
+    if (currentXMetrics.views >= 40_000) {
+      applyXMetrics({ views: 260, likes: 14, reposts: 3, replies: 2 });
+    }
+  } else if (currentViews >= 96_000) {
+    applyVideoViews(1_200);
   }
 
   liveStreamActive = true;
@@ -261,49 +448,62 @@ function toggleLiveStream(): void {
   updateMetaSubtitle();
 
   liveIntervalId = window.setInterval(() => {
-    // Organic viral curve: faster surge in mid-tier, gentle steady trickle near peak
-    let step = 0;
-    if (currentViews < 10_000) {
-      step = Math.floor(140 + Math.random() * 260);
-    } else if (currentViews < 30_000) {
-      step = Math.floor(320 + Math.random() * 520);
-    } else if (currentViews < 70_000) {
-      step = Math.floor(550 + Math.random() * 900);
-    } else if (currentViews < 105_000) {
-      step = Math.floor(420 + Math.random() * 680);
+    if (currentMode === 'x') {
+      const nextViews = currentXMetrics.views + Math.floor(220 + Math.random() * 520);
+      const nextLikes = currentXMetrics.likes + Math.floor(12 + Math.random() * 34);
+      const nextReposts = currentXMetrics.reposts + Math.floor(2 + Math.random() * 7);
+      const nextReplies = currentXMetrics.replies + (Math.random() < 0.65 ? Math.floor(1 + Math.random() * 3) : 0);
+      applyXMetrics({
+        views: nextViews,
+        likes: nextLikes,
+        reposts: nextReposts,
+        replies: nextReplies,
+      });
     } else {
-      step = Math.floor(40 + Math.random() * 90);
+      const step =
+        currentViews < 10_000
+          ? Math.floor(140 + Math.random() * 260)
+          : currentViews < 70_000
+            ? Math.floor(450 + Math.random() * 820)
+            : Math.floor(160 + Math.random() * 360);
+      applyVideoViews(currentViews + step);
     }
-    setViews(currentViews + step);
   }, 160);
 }
 
 function runArrivalSequence(): void {
   setPanelOpen(false);
+  commentDetailEl.hidden = true;
   document.body.classList.add('is-arriving');
   arrivalOverlay.classList.add('is-visible');
 
-  const finalBd = computeLayerBreakdown(currentViews);
+  const targetBd = currentBreakdown;
+  const shortLabels =
+    targetBd.mode === 'x' ? ['观看', '点赞', '转发', '评论'] : ['树星', '泡泡', '星砂', '极光'];
+  for (let i = 0; i < 4; i++) {
+    arrLabels[i].textContent = shortLabels[i];
+  }
+  arrivalCaptionEl.textContent = boundXPost
+    ? `@${boundXPost.handle} · X 互动凝树中`
+    : boundVideo
+      ? `${boundVideo.title}`
+      : '';
 
   treeScene.playArrival((rawProgress, done) => {
-    // Ease the rolling arrival count so numbers cascade briskly and settle gracefully
     const eased = 1 - Math.pow(1 - rawProgress, 2.2);
-    const rollingViews = Math.floor(finalBd.views * eased);
-    const curBd = computeLayerBreakdown(rollingViews);
-
-    const counts = [curBd.stars, curBd.bubbles, curBd.stardust, curBd.aurora];
     const progs = [
-      curBd.starsProgress,
-      curBd.bubblesProgress,
-      curBd.stardustProgress,
-      curBd.auroraProgress,
+      targetBd.starsProgress,
+      targetBd.bubblesProgress,
+      targetBd.stardustProgress,
+      targetBd.auroraProgress,
     ];
 
     for (let i = 0; i < 4; i++) {
-      arrNums[i].textContent = formatNumber(counts[i]);
-      arrBars[i].style.width = `${Math.round(progs[i] * 100)}%`;
-      arrivalCells[i].classList.toggle('is-lit', counts[i] > 0 || i === 0);
-      arrivalCells[i].classList.toggle('is-active', i === curBd.activeTier);
+      const val = Math.floor(targetBd.metricValues[i] * eased);
+      arrNums[i].textContent = formatNumber(val);
+      arrBars[i].style.width = `${Math.round(progs[i] * eased * 100)}%`;
+      arrivalCells[i].classList.toggle('is-lit', val > 0 || i === 0);
+      arrivalCells[i].classList.toggle('is-active', i === targetBd.activeTier);
     }
 
     if (done) {
@@ -315,30 +515,150 @@ function runArrivalSequence(): void {
   });
 }
 
+function getShareableUrl(): string {
+  const originBase =
+    window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+      ? PUBLIC_BASE_URL
+      : `${window.location.origin}${window.location.pathname}`;
+  const cleanBase = originBase.endsWith('/') ? originBase : `${originBase.replace(/index\.html$/, '')}`;
+
+  const q = new URLSearchParams();
+  if (boundXPost) {
+    q.set('x', boundXPost.url);
+  } else if (boundVideo) {
+    q.set('bvid', boundVideo.bvid);
+  } else {
+    q.set('views', String(currentBreakdown.views));
+  }
+  if (currentTheme.id !== TREE_THEMES[0].id) {
+    q.set('style', currentTheme.id);
+  }
+  return `${cleanBase}?${q.toString()}`;
+}
+
+async function syncXPost(rawInput: string, replayAfter = false): Promise<void> {
+  sourceStatus.className = 'bili-status';
+  sourceStatus.textContent = '正在读取 X 帖子互动与评论内容…';
+  btnSourceSync.disabled = true;
+
+  try {
+    const post = await fetchXPostData(rawInput);
+    stopLiveStream();
+    boundXPost = post;
+    boundVideo = null;
+
+    const viewsVal = post.views ?? 0;
+    applyXMetrics({
+      views: viewsVal,
+      likes: post.likes,
+      reposts: post.reposts,
+      replies: post.replies,
+      viewsEstimated: post.views === null,
+    });
+
+    if (post.comments.length > 0) {
+      setActiveComments(post.comments);
+    } else if (post.text) {
+      // If tweet has no fetched replies yet, float the root post itself as a glowing wish star!
+      setActiveComments([
+        {
+          id: post.id,
+          authorName: post.authorName,
+          handle: post.handle,
+          avatarUrl: post.avatarUrl,
+          text: post.text,
+          likes: post.likes,
+          createdTimestamp: 0,
+        },
+      ]);
+    } else {
+      setActiveComments([]);
+    }
+
+    sourceInput.value = post.url;
+    updateMetaSubtitle();
+
+    // Update browser address bar cleanly so user can copy directly too
+    try {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set('x', post.url);
+      nextUrl.searchParams.delete('bvid');
+      nextUrl.hash = '';
+      window.history.replaceState(null, '', nextUrl.toString());
+    } catch {
+      // ignore in sandboxed iframes
+    }
+
+    const viewText = post.views !== null ? `${formatCompactViews(post.views)} 观看` : '历史帖';
+    sourceStatus.className = 'bili-status is-ok';
+    sourceStatus.textContent = `已同步 @${post.handle} · ${viewText} · ${formatCompactViews(post.likes)} 赞 · ${formatCompactViews(post.reposts)} 转 · ${post.comments.length} 条评论已化作星语`;
+
+    if (replayAfter) {
+      runArrivalSequence();
+    }
+  } catch (err) {
+    sourceStatus.className = 'bili-status is-error';
+    sourceStatus.textContent = err instanceof Error ? err.message : '同步 X 帖子失败，请检查链接';
+  } finally {
+    btnSourceSync.disabled = false;
+  }
+}
+
 async function syncBilibiliVideo(rawInput: string): Promise<void> {
-  biliStatus.className = 'bili-status';
-  biliStatus.textContent = '正在读取视频播放量…';
-  btnBiliSync.disabled = true;
+  sourceStatus.className = 'bili-status';
+  sourceStatus.textContent = '正在读取 B 站视频播放量…';
+  btnSourceSync.disabled = true;
 
   try {
     const stats = await fetchBilibiliVideoStats(rawInput);
     stopLiveStream();
     boundVideo = stats;
+    boundXPost = null;
+    applyVideoViews(stats.views);
     updateMetaSubtitle();
-    setViews(stats.views);
-    biliStatus.className = 'bili-status is-ok';
-    biliStatus.textContent = `已同步 ${stats.bvid} · ${formatNumber(stats.views)} 播放（赞 ${formatCompactViews(stats.likes)}）`;
+    sourceStatus.className = 'bili-status is-ok';
+    sourceStatus.textContent = `已同步 ${stats.bvid} · ${formatNumber(stats.views)} 播放（赞 ${formatCompactViews(stats.likes)}）`;
   } catch (err) {
-    biliStatus.className = 'bili-status is-error';
-    biliStatus.textContent = err instanceof Error ? err.message : '同步失败，请稍后重试';
+    sourceStatus.className = 'bili-status is-error';
+    sourceStatus.textContent = err instanceof Error ? err.message : '同步失败，请稍后重试';
   } finally {
-    btnBiliSync.disabled = false;
+    btnSourceSync.disabled = false;
   }
+}
+
+async function syncAnySource(rawInput: string, replayAfter = false): Promise<void> {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return;
+
+  if (extractBvid(trimmed)) {
+    await syncBilibiliVideo(trimmed);
+    return;
+  }
+  if (parseXTarget(trimmed)) {
+    await syncXPost(trimmed, replayAfter);
+    return;
+  }
+
+  sourceStatus.className = 'bili-status is-error';
+  sourceStatus.textContent = '请粘贴有效的 X 帖子链接（如 https://x.com/用户名/status/ID）或 B 站 BV 号';
 }
 
 // Wire UI events
 btnTraffic.addEventListener('click', () => setPanelOpen(!panelOpen));
 btnClosePanel.addEventListener('click', () => setPanelOpen(false));
+btnCloseDetail.addEventListener('click', () => {
+  commentDetailEl.hidden = true;
+});
+
+btnComments.addEventListener('click', () => {
+  showCommentWhispers = !showCommentWhispers;
+  treeScene.setCommentsVisible(showCommentWhispers);
+  btnComments.classList.toggle('is-active', showCommentWhispers);
+  btnComments.setAttribute('aria-pressed', String(showCommentWhispers));
+  if (!showCommentWhispers) {
+    commentDetailEl.hidden = true;
+  }
+});
 
 btnRotate.addEventListener('click', () => {
   autoRotate = !autoRotate;
@@ -348,45 +668,125 @@ btnRotate.addEventListener('click', () => {
 });
 
 btnLive.addEventListener('click', toggleLiveStream);
-
-btnReplay.addEventListener('click', () => {
-  runArrivalSequence();
-});
-
+btnReplay.addEventListener('click', () => runArrivalSequence());
 btnHideUi.addEventListener('click', () => setPureMode(true));
 btnRestoreUi.addEventListener('click', () => setPureMode(false));
 
 viewsSlider.addEventListener('input', () => {
   stopLiveStream();
+  boundXPost = null;
   boundVideo = null;
+  const v = sliderToViews(Number(viewsSlider.value));
+  if (currentMode === 'x') {
+    applyXMetrics(
+      {
+        views: v,
+        likes: Math.round(v * 0.055),
+        reposts: Math.round(v * 0.009),
+        replies: Math.round(v * 0.0022),
+      },
+      { syncSlider: false }
+    );
+  } else {
+    applyVideoViews(v, { syncSlider: false });
+  }
   updateMetaSubtitle();
-  setViews(sliderToViews(Number(viewsSlider.value)), { syncSlider: false });
 });
 
 viewsInput.addEventListener('input', () => {
   const num = Number(viewsInput.value);
   if (!Number.isNaN(num) && num >= 0) {
     stopLiveStream();
+    boundXPost = null;
     boundVideo = null;
+    if (currentMode === 'x') {
+      applyXMetrics(
+        {
+          views: num,
+          likes: Math.round(num * 0.055),
+          reposts: Math.round(num * 0.009),
+          replies: Math.round(num * 0.0022),
+        },
+        { syncInput: false }
+      );
+    } else {
+      applyVideoViews(num, { syncInput: false });
+    }
     updateMetaSubtitle();
-    setViews(num, { syncInput: false });
   }
 });
 
-biliForm.addEventListener('submit', (e) => {
+sourceForm.addEventListener('submit', (e) => {
   e.preventDefault();
-  void syncBilibiliVideo(biliInput.value);
+  void syncAnySource(sourceInput.value, false);
 });
 
-// Close traffic panel when clicking outside on canvas
+wishForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = wishInput.value.trim();
+  if (!text) return;
+
+  const newWish: XCommentItem = {
+    id: `wish_${Date.now()}`,
+    authorName: '你的星愿',
+    handle: 'you',
+    avatarUrl: '',
+    text,
+    likes: 1,
+    createdTimestamp: Math.floor(Date.now() / 1000),
+  };
+
+  setActiveComments([newWish, ...activeComments].slice(0, 48));
+  if (currentMode === 'x') {
+    applyXMetrics({
+      ...currentXMetrics,
+      replies: currentXMetrics.replies + 1,
+    });
+  }
+  if (!showCommentWhispers) {
+    btnComments.click();
+  }
+  wishInput.value = '';
+  sourceStatus.className = 'bili-status is-ok';
+  sourceStatus.textContent = `「${text.slice(0, 20)}」已化作发光星语挂上圣诞树 ✧`;
+});
+
+btnCopyLink.addEventListener('click', async () => {
+  const shareUrl = getShareableUrl();
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+    sourceStatus.className = 'bili-status is-ok';
+    sourceStatus.textContent = `已复制链接：${shareUrl}`;
+  } catch {
+    sourceStatus.className = 'bili-status is-ok';
+    sourceStatus.textContent = shareUrl;
+  }
+});
+
+btnShareX.addEventListener('click', () => {
+  const shareUrl = getShareableUrl();
+  const text = boundXPost
+    ? `我把 @${boundXPost.handle} 这条帖子的观看、点赞、转发和评论变成了一颗 3D 发光粒子圣诞树 ✦🎄`
+    : `做了一颗和 X 互动挂钩的 3D 发光粒子圣诞树，在网址后面加上任意 X 帖子链接就能把观看、点赞、转发和评论挂上树 ✦🎄`;
+  const intent = `https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl)}`;
+  window.open(intent, '_blank', 'noopener,noreferrer');
+});
+
+btnDemoX.addEventListener('click', () => {
+  sourceInput.value = SAMPLE_REAL_X_POST;
+  void syncXPost(SAMPLE_REAL_X_POST, false);
+});
+
 stageEl.addEventListener('pointerdown', () => {
   gestureHint.classList.add('is-faded');
   if (panelOpen) {
     setPanelOpen(false);
   }
+  if (!commentDetailEl.hidden) {
+    commentDetailEl.hidden = true;
+  }
 });
 
-// Keyboard shortcuts: H toggles Pure View, Space toggles auto-rotate, 1-5 switch styles
 window.addEventListener('keydown', (e) => {
   const tag = (e.target as HTMLElement | null)?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -396,14 +796,14 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === ' ') {
     e.preventDefault();
     btnRotate.click();
-  } else if (e.key === 'Escape' && panelOpen) {
-    setPanelOpen(false);
+  } else if (e.key === 'Escape') {
+    if (panelOpen) setPanelOpen(false);
+    if (!commentDetailEl.hidden) commentDetailEl.hidden = true;
   } else if (e.key >= '1' && e.key <= String(TREE_THEMES.length)) {
     selectTheme(TREE_THEMES[Number(e.key) - 1]);
   }
 });
 
-// Auto-fade gesture hint after a few seconds
 window.setTimeout(() => {
   gestureHint.classList.add('is-faded');
 }, 10500);
@@ -412,7 +812,8 @@ window.setTimeout(() => {
 applyThemeAccent(currentTheme);
 renderSwatches();
 renderPresets();
-setViews(currentViews);
+renderBreakdown(currentBreakdown);
+setActiveComments(activeComments);
 updateMetaSubtitle();
 
 // Adapt bottom safe-area inside Bilibili App / mobile container when Toy SDK is present
@@ -428,41 +829,46 @@ if (toySdk) {
   try {
     toySdk.getContainerState?.().then(applySafeArea).catch(() => undefined);
   } catch {
-    // Non-fatal on web preview
+    // Non-fatal
   }
   try {
     toySdk.onContainerChange?.(applySafeArea);
   } catch {
-    // onContainerChange is only supported inside Bilibili App container
+    // Only supported inside Bilibili App
   }
 }
 
-async function initTrafficBinding(): Promise<void> {
+async function initSourceBinding(): Promise<void> {
+  if (initialXTarget) {
+    sourceInput.value = initialXTarget.canonicalUrl;
+    await syncXPost(initialXTarget.canonicalUrl, false);
+    return;
+  }
+
   const explicitBvid = paramBvid || DEFAULT_BOUND_BVID;
   if (explicitBvid) {
-    biliInput.value = explicitBvid;
+    sourceInput.value = explicitBvid;
     await syncBilibiliVideo(explicitBvid);
     return;
   }
 
-  // Inside Bilibili Toy runtime (and when ?views= wasn't manually forced), auto-bind author's real video stats
   if (toySdk && paramViews === null) {
     const autoStats = await fetchAuthorVideoFromToySdk();
     if (autoStats && autoStats.views > 0) {
       boundVideo = autoStats;
-      biliInput.value = autoStats.bvid;
+      sourceInput.value = autoStats.bvid;
+      applyVideoViews(autoStats.views);
       updateMetaSubtitle();
-      setViews(autoStats.views);
-      biliStatus.className = 'bili-status is-ok';
-      biliStatus.textContent = `已自动联动 UP 主视频 · ${formatNumber(autoStats.views)} 播放`;
+      sourceStatus.className = 'bili-status is-ok';
+      sourceStatus.textContent = `已自动联动 UP 主视频 · ${formatNumber(autoStats.views)} 播放`;
     }
   }
 }
 
-// Race SDK auto-lookup with a crisp 900ms budget so initial star-rain arrival never stalls
+const arrivalBudgetMs = initialXTarget ? 2200 : 900;
 const arrivalGuard = Promise.race([
-  initTrafficBinding(),
-  new Promise<void>((resolve) => window.setTimeout(resolve, 900)),
+  initSourceBinding(),
+  new Promise<void>((resolve) => window.setTimeout(resolve, arrivalBudgetMs)),
 ]);
 
 void arrivalGuard.finally(() => {

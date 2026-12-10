@@ -464,3 +464,96 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
     gl_FragColor = vec4(col, 1.0);
   }
 `;
+
+export const COMMENT_STAR_VERTEX_SHADER = /* glsl */ `
+  uniform float uTime;
+  uniform float uPixelRatio;
+  uniform float uArrival;
+  uniform vec3 uCoreColor;
+  uniform vec3 uHaloColor;
+
+  attribute float aSize;
+  attribute float aPhase;
+  attribute float aIsCore;
+  attribute float aColorMix;
+
+  varying vec3 vColor;
+  varying float vAlpha;
+  varying float vIsCore;
+  varying float vPhase;
+
+  void main() {
+    float arrVis = smoothstep(0.55, 0.98, uArrival);
+    if (arrVis <= 0.001) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      gl_PointSize = 0.0;
+      vAlpha = 0.0;
+      vColor = vec3(0.0);
+      vIsCore = 0.0;
+      vPhase = 0.0;
+      return;
+    }
+
+    vec3 pos = position;
+    // Gentle vertical float synchronized with projected wish text anchors
+    pos.y += sin(uTime * 1.15 + aPhase * 6.2831) * (aIsCore > 0.5 ? 0.065 : 0.085);
+    if (aIsCore < 0.5) {
+      // Micro dust motes orbiting delicately around their parent comment star
+      float drift = uTime * 0.75 + aPhase * 6.2831;
+      pos.x += cos(drift) * 0.035;
+      pos.z += sin(drift) * 0.035;
+    }
+
+    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+    vec4 centerView = modelViewMatrix * vec4(0.0, pos.y, 0.0, 1.0);
+    float depthDelta = mvPosition.z - centerView.z;
+    float depthFade = mix(0.28, 1.0, smoothstep(-2.4, 1.4, depthDelta));
+
+    float twinkle = 0.74 + 0.26 * sin(uTime * (2.6 + aIsCore * 1.4) + aPhase * 12.566);
+    vColor = mix(uHaloColor, uCoreColor, clamp(aColorMix + aIsCore * 0.45, 0.0, 1.0));
+    vAlpha = mix(0.42, 0.96, aIsCore) * arrVis * depthFade * twinkle;
+    vIsCore = aIsCore;
+    vPhase = aPhase;
+
+    float dist = max(1.8, -mvPosition.z);
+    float size = aSize * (0.92 + 0.16 * twinkle) * uPixelRatio * (11.2 / dist);
+    gl_PointSize = clamp(size, 2.0, 56.0 * uPixelRatio);
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+
+export const COMMENT_STAR_FRAGMENT_SHADER = /* glsl */ `
+  varying vec3 vColor;
+  varying float vAlpha;
+  varying float vIsCore;
+  varying float vPhase;
+
+  void main() {
+    if (vAlpha <= 0.002) discard;
+
+    vec2 p = (gl_PointCoord - 0.5) * 2.0;
+    float r2 = dot(p, p);
+    if (r2 > 1.0) discard;
+
+    if (vIsCore > 0.5) {
+      // Radiant 8-ray celestial wish ornament star (✧)
+      vec2 a = max(abs(p), vec2(0.0001));
+      float mainStar = 1.0 - smoothstep(0.32, 0.92, pow(a.x, 0.52) + pow(a.y, 0.52));
+      vec2 d = max(abs(vec2(p.x * 0.7071 - p.y * 0.7071, p.x * 0.7071 + p.y * 0.7071)), vec2(0.0001));
+      float diagStar = (1.0 - smoothstep(0.18, 0.62, pow(d.x, 0.56) + pow(d.y, 0.56))) * 0.45;
+      float ring = exp(-pow((sqrt(r2) - 0.52) / 0.11, 2.0)) * 0.34;
+      float halo = exp(-r2 * 4.2) * 0.55;
+      float shape = clamp(mainStar + diagStar + ring + halo, 0.0, 1.0);
+      vec3 col = mix(vColor, vec3(1.0), clamp(mainStar * 0.55, 0.0, 0.85));
+      float alpha = shape * vAlpha;
+      gl_FragColor = vec4(col * alpha, alpha);
+    } else {
+      // Soft glowing letter-sparkle mote trailing each comment
+      float glow = exp(-r2 * 5.2);
+      float center = exp(-r2 * 16.0) * 0.5;
+      vec3 col = mix(vColor, vec3(1.0), center);
+      float alpha = glow * vAlpha;
+      gl_FragColor = vec4(col * alpha, alpha);
+    }
+  }
+`;

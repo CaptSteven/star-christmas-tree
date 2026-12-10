@@ -3,12 +3,38 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>星愿圣诞树 · 视频流量粒子树</title>
+    <title>星愿圣诞树 · 把 X 帖子互动与评论变成粒子圣诞树</title>
+    <meta name="description" content="在网址后加上任意 X 帖子链接，把观看量、点赞、转发与真实评论内容化作 360° 可旋转的 3D 发光粒子圣诞树。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="星愿圣诞树 · 把 X 帖子的互动与评论变成圣诞树" />
+    <meta property="og:description" content="观看变树星、点赞变泡泡、转发变星砂、评论化作极光与环绕发光星语。支持 360° 旋转与 5 种风格一键切换。" />
+    <meta property="og:image" content="https://captsteven.github.io/star-christmas-tree/poster.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="星愿圣诞树 · 把 X 帖子的互动与评论变成圣诞树" />
+    <meta name="twitter:description" content="在网址后接上任意 X 帖子链接，把观看、点赞、转发与真实评论变成发光粒子圣诞树。" />
+    <meta name="twitter:image" content="https://captsteven.github.io/star-christmas-tree/poster.png" />
     <script src="https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js"></script>
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
     <main id="stage" aria-label="飘雪中的四角星圣诞树"></main>
+
+    <!-- 3D-projected glowing comment whispers orbiting in lockstep with WebGL wish-stars -->
+    <div id="comment-layer" class="comment-layer hud-element" aria-label="环绕评论星语"></div>
+
+    <!-- Compact detail popover when user clicks an orbiting comment whisper -->
+    <aside id="comment-detail" class="comment-detail hud-element" hidden>
+      <div class="detail-head">
+        <span id="detail-author" class="detail-author">@user</span>
+        <span id="detail-likes" class="detail-likes"></span>
+        <button id="btn-close-detail" class="icon-mini" type="button" aria-label="关闭评论详情">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <p id="detail-text" class="detail-text"></p>
+    </aside>
 
     <!-- Minimal top-left ambient badge -->
     <header id="brand-badge" class="hud-element">
@@ -19,42 +45,43 @@
       </div>
       <div class="brand-meta">
         <span id="live-dot" class="live-dot" aria-hidden="true"></span>
-        <span id="meta-text">视频每播放一次 · 点亮一片星叶</span>
+        <span id="meta-text">网址后接 X 帖子链接 · 把互动与评论变成圣诞树</span>
       </div>
     </header>
 
     <!-- Signature 2x2 arrival counter (fades out once particles coalesce) -->
     <section id="arrival-overlay" class="arrival-overlay" aria-live="polite">
+      <div id="arrival-caption" class="arrival-caption"></div>
       <div class="arrival-grid">
         <div class="arrival-cell" data-tier="0">
-          <div class="arrival-icon icon-star">✦</div>
+          <div class="arrival-icon icon-star">✦ <span id="arr-label-0" class="arrival-sub">树星</span></div>
           <div id="arr-stars" class="arrival-num num-star">0</div>
           <div class="arrival-bar"><span id="arr-bar-0"></span></div>
         </div>
         <div class="arrival-cell" data-tier="1">
-          <div class="arrival-icon icon-bubble">○</div>
+          <div class="arrival-icon icon-bubble">○ <span id="arr-label-1" class="arrival-sub">泡泡</span></div>
           <div id="arr-bubbles" class="arrival-num num-bubble">0</div>
           <div class="arrival-bar"><span id="arr-bar-1"></span></div>
         </div>
         <div class="arrival-cell" data-tier="2">
-          <div class="arrival-icon icon-dust">⁘</div>
+          <div class="arrival-icon icon-dust">⁘ <span id="arr-label-2" class="arrival-sub">星砂</span></div>
           <div id="arr-dust" class="arrival-num num-dust">0</div>
           <div class="arrival-bar"><span id="arr-bar-2"></span></div>
         </div>
         <div class="arrival-cell" data-tier="3">
-          <div class="arrival-icon icon-aurora">～</div>
+          <div class="arrival-icon icon-aurora">～ <span id="arr-label-3" class="arrival-sub">极光</span></div>
           <div id="arr-aurora" class="arrival-num num-aurora">0</div>
           <div class="arrival-bar"><span id="arr-bar-3"></span></div>
         </div>
       </div>
     </section>
 
-    <!-- Floating traffic control drawer (opens cleanly above dock) -->
-    <section id="traffic-panel" class="traffic-panel hud-element" aria-label="视频流量控制" hidden>
+    <!-- Floating X / Video traffic control drawer (opens cleanly above dock) -->
+    <section id="traffic-panel" class="traffic-panel hud-element" aria-label="X 帖子与流量联动" hidden>
       <div class="panel-header">
         <div>
-          <div class="panel-title">视频流量联动</div>
-          <div id="bound-video-label" class="panel-subtitle">拖动滑块体验不同播放量，或绑定 B 站 BV 号</div>
+          <div class="panel-title">X 帖子 & 流量粒子联动</div>
+          <div id="bound-source-label" class="panel-subtitle">在网址后接上任意 X 链接，或直接粘贴到下方同步</div>
         </div>
         <button id="btn-close-panel" class="icon-mini" type="button" title="收起面板" aria-label="收起面板">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -63,50 +90,63 @@
         </button>
       </div>
 
-      <!-- 4-tier visual particle breakdown -->
+      <!-- Universal X URL / Bilibili BV sync bar -->
+      <form id="source-form" class="bili-form" autocomplete="off">
+        <input
+          id="source-input"
+          class="bili-input"
+          type="text"
+          placeholder="粘贴 X 帖子链接 (x.com/.../status/...) 或 B 站 BV 号…"
+          aria-label="X 帖子链接或 B 站 BV 号"
+        />
+        <button id="btn-source-sync" class="bili-btn" type="submit">同步</button>
+      </form>
+      <div id="source-status" class="bili-status" aria-live="polite"></div>
+
+      <!-- 4-metric visual particle breakdown -->
       <div class="tier-row">
         <div class="tier-chip" data-tier="0">
           <span class="tier-sym icon-star">✦</span>
-          <span class="tier-label">树星</span>
+          <span id="tier-label-0" class="tier-label">观看·树星</span>
           <strong id="tier-val-0" class="tier-val">0</strong>
           <div class="tier-progress"><i id="tier-prog-0"></i></div>
         </div>
         <div class="tier-chip" data-tier="1">
           <span class="tier-sym icon-bubble">○</span>
-          <span class="tier-label">泡泡</span>
+          <span id="tier-label-1" class="tier-label">点赞·泡泡</span>
           <strong id="tier-val-1" class="tier-val">0</strong>
           <div class="tier-progress"><i id="tier-prog-1"></i></div>
         </div>
         <div class="tier-chip" data-tier="2">
           <span class="tier-sym icon-dust">⁘</span>
-          <span class="tier-label">星砂</span>
+          <span id="tier-label-2" class="tier-label">转发·星砂</span>
           <strong id="tier-val-2" class="tier-val">0</strong>
           <div class="tier-progress"><i id="tier-prog-2"></i></div>
         </div>
         <div class="tier-chip" data-tier="3">
           <span class="tier-sym icon-aurora">～</span>
-          <span class="tier-label">极光</span>
+          <span id="tier-label-3" class="tier-label">评论·极光</span>
           <strong id="tier-val-3" class="tier-val">0</strong>
           <div class="tier-progress"><i id="tier-prog-3"></i></div>
         </div>
       </div>
 
-      <!-- Slider & exact numeric input -->
+      <!-- Quick growth presets & slider -->
       <div class="slider-block">
         <div class="slider-top">
-          <label for="views-input" class="field-label">当前视频播放量</label>
+          <label for="views-input" class="field-label">自由调节热度预览</label>
           <div class="views-input-wrap">
             <input
               id="views-input"
               class="views-input"
               type="number"
               min="0"
-              max="99999999"
+              max="999999999"
               step="100"
-              value="97002"
-              aria-label="播放量数值"
+              value="48000"
+              aria-label="观看量数值"
             />
-            <span class="views-unit">播放</span>
+            <span class="views-unit">观看</span>
           </div>
         </div>
         <input
@@ -115,24 +155,31 @@
           type="range"
           min="0"
           max="1000"
-          value="935"
-          aria-label="播放量滑块"
+          value="820"
+          aria-label="热度滑块"
         />
         <div id="preset-row" class="preset-row"></div>
       </div>
 
-      <!-- Optional Bilibili video link binding -->
-      <form id="bili-form" class="bili-form" autocomplete="off">
+      <!-- Add a wish comment particle right onto the tree -->
+      <form id="wish-form" class="bili-form wish-form" autocomplete="off">
         <input
-          id="bili-input"
+          id="wish-input"
           class="bili-input"
           type="text"
-          placeholder="粘贴 B 站 BV 号或视频链接同步真实播放量…"
-          aria-label="B 站 BV 号或视频链接"
+          maxlength="80"
+          placeholder="写一句星愿评论，立即化作粒子挂上圣诞树…"
+          aria-label="添加评论星语"
         />
-        <button id="btn-bili-sync" class="bili-btn" type="submit">同步</button>
+        <button class="bili-btn" type="submit">挂上树</button>
       </form>
-      <div id="bili-status" class="bili-status" aria-live="polite"></div>
+
+      <!-- Share & try real X post bar -->
+      <div class="share-row">
+        <button id="btn-copy-link" class="share-btn" type="button">复制专属链接</button>
+        <button id="btn-share-x" class="share-btn share-btn-x" type="button">分享到 X</button>
+        <button id="btn-demo-x" class="share-btn" type="button">试看真实 X 帖</button>
+      </div>
     </section>
 
     <!-- Subtle interaction hint -->
@@ -144,15 +191,20 @@
 
       <span class="dock-divider" aria-hidden="true"></span>
 
-      <button id="btn-traffic" class="traffic-trigger" type="button" aria-expanded="false" title="调节或绑定视频流量">
+      <button id="btn-traffic" class="traffic-trigger" type="button" aria-expanded="false" title="绑定 X 帖子或调节流量">
         <span class="traffic-pulse" aria-hidden="true"></span>
-        <span id="dock-views" class="dock-views">97,002</span>
-        <span id="dock-stage" class="dock-stage">极光初现</span>
+        <span id="dock-views" class="dock-views">48,000</span>
+        <span id="dock-stage" class="dock-stage">星语极光</span>
       </button>
 
       <span class="dock-divider" aria-hidden="true"></span>
 
       <div class="dock-actions">
+        <button id="btn-comments" class="dock-icon is-active" type="button" title="显示/隐藏环绕评论星语" aria-label="切换环绕评论星语" aria-pressed="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
+          </svg>
+        </button>
         <button id="btn-live" class="dock-icon" type="button" title="模拟实时涨流量" aria-label="模拟实时涨流量" aria-pressed="false">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
