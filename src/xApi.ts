@@ -204,6 +204,25 @@ export async function fetchXPostData(rawInput: string): Promise<XPostData> {
     throw new Error('Please enter a valid X post URL (e.g. https://x.com/user/status/123456)');
   }
 
+  // 0. Preferred on Cloudflare Pages / custom domain: same-origin edge-cached proxy (/api/x)
+  if (typeof window !== 'undefined' && !/github\.io$/i.test(window.location.hostname)) {
+    try {
+      const qs = new URLSearchParams({ id: target.tweetId });
+      if (target.screenName) qs.set('user', target.screenName);
+      const edgeRes = await fetch(`/api/x?${qs.toString()}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (edgeRes.ok) {
+        const payload = (await edgeRes.json()) as { ok?: boolean; post?: XPostData };
+        if (payload?.ok && payload.post?.id) {
+          return payload.post;
+        }
+      }
+    } catch {
+      // Fall back to direct public API (e.g. local Vite dev)
+    }
+  }
+
   // Primary: FxTwitter v2 conversation endpoint (includes metrics + real reply comments!)
   try {
     const convRes = await fetch(
