@@ -10,7 +10,7 @@
   --text-secondary: rgba(210, 220, 240, 0.62);
   --text-muted: rgba(190, 204, 228, 0.42);
   --serif-num: 'Iowan Old Style', 'Georgia', 'Times New Roman', serif;
-  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', system-ui, sans-serif;
 }
 
 * {
@@ -230,7 +230,7 @@ body.is-pure .hud-element {
 .brand-title {
   font-size: 15px;
   font-weight: 500;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
   color: rgba(255, 255, 255, 0.92);
 }
 
@@ -654,8 +654,9 @@ body.is-live .live-dot {
 }
 
 .tier-label {
-  font-size: 10px;
+  font-size: 9.5px;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .tier-val {

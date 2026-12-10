@@ -30,8 +30,8 @@ export interface TreeTheme {
 export const TREE_THEMES: TreeTheme[] = [
   {
     id: 'aurora-prism',
-    name: '极光幻彩',
-    subtitle: '虹彩四角星 · 翡翠极光',
+    name: 'Aurora Prism',
+    subtitle: 'Iridescent 4-point stars · Emerald aurora',
     swatch: ['#7ef5c5', '#d08bff'],
     accent: '#7ef5c5',
     starPalette: [
@@ -57,8 +57,8 @@ export const TREE_THEMES: TreeTheme[] = [
   },
   {
     id: 'frost-crystal',
-    name: '冰雪琉璃',
-    subtitle: '冰晶蓝白 · 极夜星穹',
+    name: 'Frost Crystal',
+    subtitle: 'Glacial snow & cyan · Polar night',
     swatch: ['#9be7ff', '#6b8cff'],
     accent: '#9be7ff',
     starPalette: [
@@ -84,8 +84,8 @@ export const TREE_THEMES: TreeTheme[] = [
   },
   {
     id: 'gilded-noel',
-    name: '暖金圣诞',
-    subtitle: '香槟流金 · 复古暖冬',
+    name: 'Gilded Noel',
+    subtitle: 'Champagne gold · Warm holiday glow',
     swatch: ['#ffd27d', '#ff6e6e'],
     accent: '#ffd27d',
     starPalette: [
@@ -111,8 +111,8 @@ export const TREE_THEMES: TreeTheme[] = [
   },
   {
     id: 'sakura-dream',
-    name: '樱粉梦境',
-    subtitle: '粉黛星纱 · 玫瑰星云',
+    name: 'Sakura Dream',
+    subtitle: 'Blush starlight · Rose nebula',
     swatch: ['#ff9ed2', '#d2a8ff'],
     accent: '#ffa6d5',
     starPalette: [
@@ -138,8 +138,8 @@ export const TREE_THEMES: TreeTheme[] = [
   },
   {
     id: 'cyber-neon',
-    name: '赛博霓虹',
-    subtitle: '电光青紫 · 未来星塔',
+    name: 'Cyber Neon',
+    subtitle: 'Electric cyan & violet · Midnight pulse',
     swatch: ['#33f6ff', '#ff47c2'],
     accent: '#42f5ff',
     starPalette: [

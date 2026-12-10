@@ -182,7 +182,7 @@ function parseReplies(rawReplies: FxStatusObj[] | null | undefined, rootHandle?:
 
     items.push({
       id: id || `reply_${items.length}`,
-      authorName: r.author?.name || r.author?.screen_name || 'X 用户',
+      authorName: r.author?.name || r.author?.screen_name || 'X User',
       handle: r.author?.screen_name || 'user',
       avatarUrl: r.author?.avatar_url || '',
       text,
@@ -201,7 +201,7 @@ function parseReplies(rawReplies: FxStatusObj[] | null | undefined, rootHandle?:
 export async function fetchXPostData(rawInput: string): Promise<XPostData> {
   const target = parseXTarget(rawInput);
   if (!target) {
-    throw new Error('请输入有效的 X 帖子链接（如 https://x.com/用户名/status/帖子ID）');
+    throw new Error('Please enter a valid X post URL (e.g. https://x.com/user/status/123456)');
   }
 
   // Primary: FxTwitter v2 conversation endpoint (includes metrics + real reply comments!)
@@ -250,7 +250,7 @@ export async function fetchXPostData(rawInput: string): Promise<XPostData> {
           id: String(st.id),
           url: st.url || target.canonicalUrl,
           text: decodeHtmlEntities(st.text || '').replace(/\s+/g, ' ').trim(),
-          authorName: st.author?.name || rootHandle || 'X 用户',
+          authorName: st.author?.name || rootHandle || 'X User',
           handle: rootHandle || 'x',
           avatarUrl: st.author?.avatar_url || '',
           views: typeof st.views === 'number' && Number.isFinite(st.views) ? st.views : null,
@@ -281,7 +281,7 @@ export async function fetchXPostData(rawInput: string): Promise<XPostData> {
           id: String(tw.id),
           url: tw.url || target.canonicalUrl,
           text: decodeHtmlEntities(tw.text || '').replace(/\s+/g, ' ').trim(),
-          authorName: tw.author?.name || tw.author?.screen_name || 'X 用户',
+          authorName: tw.author?.name || tw.author?.screen_name || 'X User',
           handle: tw.author?.screen_name || userSeg,
           avatarUrl: tw.author?.avatar_url || '',
           views: typeof tw.views === 'number' && Number.isFinite(tw.views) ? tw.views : null,
@@ -319,7 +319,7 @@ export async function fetchXPostData(rawInput: string): Promise<XPostData> {
         id: String(vx.tweetID),
         url: vx.tweetURL || target.canonicalUrl,
         text: decodeHtmlEntities(vx.text || '').replace(/\s+/g, ' ').trim(),
-        authorName: vx.user_name || vx.user_screen_name || 'X 用户',
+        authorName: vx.user_name || vx.user_screen_name || 'X User',
         handle: vx.user_screen_name || userSeg,
         avatarUrl: vx.user_profile_image_url || '',
         views: null,
@@ -332,16 +332,16 @@ export async function fetchXPostData(rawInput: string): Promise<XPostData> {
     }
   }
 
-  throw new Error('未能读取该 X 帖子（可能是私密账号、已删除或暂时限流）');
+  throw new Error('Could not load this X post (it may be private, deleted, or rate-limited).');
 }
 
 export const DEMO_X_COMMENTS: XCommentItem[] = [
   {
     id: 'demo-1',
-    authorName: '星海旅人',
+    authorName: 'Starlight',
     handle: 'star_wanderer',
     avatarUrl: '',
-    text: 'Merry Christmas! 愿今年所有的心愿都能发光 ✨',
+    text: 'Merry Christmas! May every quiet wish turn into starlight ✨',
     likes: 128,
     createdTimestamp: 0,
   },
@@ -350,7 +350,7 @@ export const DEMO_X_COMMENTS: XCommentItem[] = [
     authorName: 'Luna',
     handle: 'luna_dev',
     avatarUrl: '',
-    text: '每一条转发和评论都变成星尘挂在树上，好浪漫',
+    text: 'Every like, repost & reply becomes glowing stardust on this tree',
     likes: 94,
     createdTimestamp: 0,
   },
@@ -359,7 +359,7 @@ export const DEMO_X_COMMENTS: XCommentItem[] = [
     authorName: 'Aurora',
     handle: 'aurora_sky',
     avatarUrl: '',
-    text: '祝看到这棵圣诞树的每个人冬天温暖顺遂 ❄️',
+    text: 'Wishing calm winter nights to everyone spinning this tree ❄️',
     likes: 76,
     createdTimestamp: 0,
   },
@@ -368,16 +368,16 @@ export const DEMO_X_COMMENTS: XCommentItem[] = [
     authorName: 'Nova',
     handle: 'nova_pixel',
     avatarUrl: '',
-    text: 'This particle tree is pure magic on X!',
+    text: 'This 3D particle Christmas tree is pure holiday magic on X!',
     likes: 62,
     createdTimestamp: 0,
   },
   {
     id: 'demo-5',
-    authorName: '冬日来信',
+    authorName: 'Winter Note',
     handle: 'winter_letter',
     avatarUrl: '',
-    text: '把我们的祝福一起点亮极光吧 ～',
+    text: 'Let our replies light up the northern aurora together ～',
     likes: 51,
     createdTimestamp: 0,
   },
@@ -386,7 +386,7 @@ export const DEMO_X_COMMENTS: XCommentItem[] = [
     authorName: 'Kira',
     handle: 'kira_spark',
     avatarUrl: '',
-    text: '在新的一年继续闪闪发光 ✦',
+    text: 'Here is to shining even brighter in the new year ✦',
     likes: 43,
     createdTimestamp: 0,
   },

@@ -167,7 +167,7 @@ const whisperNodes = new Map<string, HTMLButtonElement>();
 
 function showCommentDetail(c: XCommentItem): void {
   detailAuthorEl.textContent = `${c.authorName} · @${c.handle}`;
-  detailLikesEl.textContent = c.likes > 0 ? `♥ ${formatCompactViews(c.likes)}` : '✧ 星愿评论';
+  detailLikesEl.textContent = c.likes > 0 ? `♥ ${formatCompactViews(c.likes)}` : '✧ Starlight Wish';
   detailTextEl.textContent = c.text;
   commentDetailEl.hidden = false;
   if (panelOpen) {
@@ -262,7 +262,7 @@ function renderSwatches(): void {
     btn.dataset.themeId = theme.id;
     btn.dataset.name = theme.name;
     btn.setAttribute('role', 'radio');
-    btn.setAttribute('aria-label', `${theme.name}风格`);
+    btn.setAttribute('aria-label', `${theme.name} theme`);
     btn.setAttribute('aria-checked', String(theme.id === currentTheme.id));
     btn.style.background = `linear-gradient(135deg, ${theme.swatch[0]}, ${theme.swatch[1]})`;
     btn.style.setProperty('--swatch-glow', theme.accent);
@@ -329,22 +329,24 @@ function renderPresets(): void {
 function updateMetaSubtitle(): void {
   if (boundXPost) {
     const commentNote =
-      boundXPost.comments.length > 0 ? ` · ${boundXPost.comments.length} 条星语环绕` : '';
-    metaTextEl.textContent = `X @${boundXPost.handle} · ${formatCompactViews(currentBreakdown.views)} 观看${commentNote}`;
+      boundXPost.comments.length > 0
+        ? ` · ${boundXPost.comments.length} orbiting ${boundXPost.comments.length === 1 ? 'reply' : 'replies'}`
+        : '';
+    metaTextEl.textContent = `X @${boundXPost.handle} · ${formatCompactViews(currentBreakdown.views)} views${commentNote}`;
     const previewText = boundXPost.text
-      ? `「${boundXPost.text.slice(0, 34)}${boundXPost.text.length > 34 ? '…' : ''}」`
+      ? `"${boundXPost.text.slice(0, 42)}${boundXPost.text.length > 42 ? '…' : ''}"`
       : boundXPost.url;
-    boundSourceLabel.textContent = `已联动 @${boundXPost.handle}：${previewText}`;
+    boundSourceLabel.textContent = `Synced @${boundXPost.handle}: ${previewText}`;
   } else if (boundVideo) {
-    const suffix = liveStreamActive ? ' · 实时增长中' : '';
+    const suffix = liveStreamActive ? ' · Live' : '';
     metaTextEl.textContent = `${boundVideo.title}${suffix}`;
-    boundSourceLabel.textContent = `已绑定 B 站：${boundVideo.title}${boundVideo.author ? ` · UP ${boundVideo.author}` : ''}`;
+    boundSourceLabel.textContent = `Linked: ${boundVideo.title}${boundVideo.author ? ` · ${boundVideo.author}` : ''}`;
   } else if (liveStreamActive) {
-    metaTextEl.textContent = `实时互动涌入中 · ${formatNumber(currentBreakdown.views)} 观看`;
-    boundSourceLabel.textContent = '正在模拟互动数据实时增长，四层粒子同步绽放';
+    metaTextEl.textContent = `Live engagement stream · ${formatNumber(currentBreakdown.views)} views`;
+    boundSourceLabel.textContent = 'Simulating live engagement flowing into all 4 particle layers';
   } else {
-    metaTextEl.textContent = '网址后接 X 帖子链接 · 把互动与评论变成圣诞树';
-    boundSourceLabel.textContent = '在网址后接上任意 X 链接，或直接粘贴到下方同步';
+    metaTextEl.textContent = 'Append any X post URL · Turn engagement & replies into starlight';
+    boundSourceLabel.textContent = 'Append any X link to the URL, or paste a post below';
   }
 }
 
@@ -484,12 +486,12 @@ function runArrivalSequence(): void {
 
   const targetBd = currentBreakdown;
   const shortLabels =
-    targetBd.mode === 'x' ? ['观看', '点赞', '转发', '评论'] : ['树星', '泡泡', '星砂', '极光'];
+    targetBd.mode === 'x' ? ['Views', 'Likes', 'Reposts', 'Replies'] : ['Stars', 'Bubbles', 'Stardust', 'Aurora'];
   for (let i = 0; i < 4; i++) {
     arrLabels[i].textContent = shortLabels[i];
   }
   arrivalCaptionEl.textContent = boundXPost
-    ? `@${boundXPost.handle} · X 互动凝树中`
+    ? `@${boundXPost.handle} · Gathering X starlight`
     : boundVideo
       ? `${boundVideo.title}`
       : '';
@@ -543,7 +545,7 @@ function getShareableUrl(): string {
 
 async function syncXPost(rawInput: string, replayAfter = false): Promise<void> {
   sourceStatus.className = 'bili-status';
-  sourceStatus.textContent = '正在读取 X 帖子互动与评论内容…';
+  sourceStatus.textContent = 'Fetching X post metrics and replies…';
   btnSourceSync.disabled = true;
 
   try {
@@ -594,16 +596,16 @@ async function syncXPost(rawInput: string, replayAfter = false): Promise<void> {
       // ignore in sandboxed iframes
     }
 
-    const viewText = post.views !== null ? `${formatCompactViews(post.views)} 观看` : '历史帖';
+    const viewText = post.views !== null ? `${formatCompactViews(post.views)} views` : 'classic post';
     sourceStatus.className = 'bili-status is-ok';
-    sourceStatus.textContent = `已同步 @${post.handle} · ${viewText} · ${formatCompactViews(post.likes)} 赞 · ${formatCompactViews(post.reposts)} 转 · ${post.comments.length} 条评论已化作星语`;
+    sourceStatus.textContent = `Synced @${post.handle} · ${viewText} · ${formatCompactViews(post.likes)} likes · ${formatCompactViews(post.reposts)} reposts · ${post.comments.length} replies orbiting`;
 
     if (replayAfter) {
       runArrivalSequence();
     }
   } catch (err) {
     sourceStatus.className = 'bili-status is-error';
-    sourceStatus.textContent = err instanceof Error ? err.message : '同步 X 帖子失败，请检查链接';
+    sourceStatus.textContent = err instanceof Error ? err.message : 'Failed to load this X post.';
   } finally {
     btnSourceSync.disabled = false;
   }
@@ -611,7 +613,7 @@ async function syncXPost(rawInput: string, replayAfter = false): Promise<void> {
 
 async function syncBilibiliVideo(rawInput: string): Promise<void> {
   sourceStatus.className = 'bili-status';
-  sourceStatus.textContent = '正在读取 B 站视频播放量…';
+  sourceStatus.textContent = 'Fetching video stats…';
   btnSourceSync.disabled = true;
 
   try {
@@ -622,10 +624,10 @@ async function syncBilibiliVideo(rawInput: string): Promise<void> {
     applyVideoViews(stats.views);
     updateMetaSubtitle();
     sourceStatus.className = 'bili-status is-ok';
-    sourceStatus.textContent = `已同步 ${stats.bvid} · ${formatNumber(stats.views)} 播放（赞 ${formatCompactViews(stats.likes)}）`;
+    sourceStatus.textContent = `Synced ${stats.bvid} · ${formatNumber(stats.views)} views (${formatCompactViews(stats.likes)} likes)`;
   } catch (err) {
     sourceStatus.className = 'bili-status is-error';
-    sourceStatus.textContent = err instanceof Error ? err.message : '同步失败，请稍后重试';
+    sourceStatus.textContent = err instanceof Error ? err.message : 'Sync failed. Please try again.';
   } finally {
     btnSourceSync.disabled = false;
   }
@@ -645,7 +647,7 @@ async function syncAnySource(rawInput: string, replayAfter = false): Promise<voi
   }
 
   sourceStatus.className = 'bili-status is-error';
-  sourceStatus.textContent = '请粘贴有效的 X 帖子链接（如 https://x.com/用户名/status/ID）或 B 站 BV 号';
+  sourceStatus.textContent = 'Paste a valid X post URL (e.g. https://x.com/user/status/123456).';
 }
 
 // Wire UI events
@@ -733,7 +735,7 @@ wishForm.addEventListener('submit', (e) => {
 
   const newWish: XCommentItem = {
     id: `wish_${Date.now()}`,
-    authorName: '你的星愿',
+    authorName: 'Your Wish',
     handle: 'you',
     avatarUrl: '',
     text,
@@ -753,7 +755,7 @@ wishForm.addEventListener('submit', (e) => {
   }
   wishInput.value = '';
   sourceStatus.className = 'bili-status is-ok';
-  sourceStatus.textContent = `「${text.slice(0, 20)}」已化作发光星语挂上圣诞树 ✧`;
+  sourceStatus.textContent = `"${text.slice(0, 26)}" is now orbiting the tree as starlight ✧`;
 });
 
 btnCopyLink.addEventListener('click', async () => {
@@ -761,7 +763,7 @@ btnCopyLink.addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(shareUrl);
     sourceStatus.className = 'bili-status is-ok';
-    sourceStatus.textContent = `已复制链接：${shareUrl}`;
+    sourceStatus.textContent = `Link copied: ${shareUrl}`;
   } catch {
     sourceStatus.className = 'bili-status is-ok';
     sourceStatus.textContent = shareUrl;
@@ -771,8 +773,8 @@ btnCopyLink.addEventListener('click', async () => {
 btnShareX.addEventListener('click', () => {
   const shareUrl = getShareableUrl();
   const text = boundXPost
-    ? `我把 @${boundXPost.handle} 这条帖子的观看、点赞、转发和评论变成了一颗 3D 发光粒子圣诞树 ✦🎄`
-    : `做了一颗和 X 互动挂钩的 3D 发光粒子圣诞树，在网址后面加上任意 X 帖子链接就能把观看、点赞、转发和评论挂上树 ✦🎄`;
+    ? `Turned @${boundXPost.handle}'s X post (views, likes, reposts & replies) into a 3D glowing particle Christmas tree ✦🎄`
+    : `Built a 3D particle Christmas tree powered by X engagement — append any X post URL to turn views, likes, reposts & replies into starlight ✦🎄`;
   const intent = `https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl)}`;
   window.open(intent, '_blank', 'noopener,noreferrer');
 });
@@ -865,7 +867,7 @@ async function initSourceBinding(): Promise<void> {
       applyVideoViews(autoStats.views);
       updateMetaSubtitle();
       sourceStatus.className = 'bili-status is-ok';
-      sourceStatus.textContent = `已自动联动 UP 主视频 · ${formatNumber(autoStats.views)} 播放`;
+      sourceStatus.textContent = `Auto-synced video · ${formatNumber(autoStats.views)} views`;
     }
   }
 }

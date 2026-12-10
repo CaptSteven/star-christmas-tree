@@ -55,18 +55,18 @@ export const X_FULL_TARGETS = {
 } as const;
 
 export const TRAFFIC_PRESETS = [
-  { label: '初芽', views: 500 },
-  { label: '星树', views: 9_800 },
-  { label: '泡泡', views: 28_000 },
-  { label: '星河', views: 66_000 },
-  { label: '极光', views: 97_002 },
+  { label: 'Spark', views: 500 },
+  { label: 'Stars', views: 9_800 },
+  { label: 'Halo', views: 28_000 },
+  { label: 'Galaxy', views: 66_000 },
+  { label: 'Aurora', views: 97_002 },
 ] as const;
 
 export const X_DEMO_PRESETS: Array<{ label: string; metrics: XMetricsInput }> = [
-  { label: '刚发出', metrics: { views: 320, likes: 18, reposts: 5, replies: 4 } },
-  { label: '小火', metrics: { views: 6_800, likes: 420, reposts: 76, replies: 24 } },
-  { label: '热帖', metrics: { views: 48_000, likes: 2_600, reposts: 420, replies: 96 } },
-  { label: '爆款', metrics: { views: 320_000, likes: 12_800, reposts: 2_400, replies: 580 } },
+  { label: 'New', metrics: { views: 320, likes: 18, reposts: 5, replies: 4 } },
+  { label: 'Rising', metrics: { views: 6_800, likes: 420, reposts: 76, replies: 24 } },
+  { label: 'Viral', metrics: { views: 48_000, likes: 2_600, reposts: 420, replies: 96 } },
+  { label: 'Mega', metrics: { views: 320_000, likes: 12_800, reposts: 2_400, replies: 580 } },
 ];
 
 /**
@@ -107,26 +107,26 @@ export function computeXLayerBreakdown(input: XMetricsInput): LayerBreakdown {
   const overdrive = Math.min(1, Math.max(0, (combinedHeat - 4) / 8));
 
   let activeTier = 0;
-  let stageLabel = '初绽微光';
+  let stageLabel = 'First Spark';
   if (replies > 0 && auroraProgress >= 0.72) {
     activeTier = 3;
-    stageLabel = overdrive > 0.2 ? '极光盛放' : '星语极光';
+    stageLabel = overdrive > 0.2 ? 'Full Radiance' : 'Aurora Bloom';
   } else if (reposts > 0 && stardustProgress >= 0.45) {
     activeTier = 2;
-    stageLabel = '星河涌动';
+    stageLabel = 'Stardust Galaxy';
   } else if (likes > 0 && bubblesProgress >= 0.3) {
     activeTier = 1;
-    stageLabel = '泡泡轻舞';
+    stageLabel = 'Bubble Halo';
   } else if (effectiveViews >= 1_500) {
     activeTier = 0;
-    stageLabel = '繁星成形';
+    stageLabel = 'Starlit Tree';
   }
 
   return {
     mode: 'x',
     views: effectiveViews,
     metricValues: [effectiveViews, likes, reposts, replies],
-    metricLabels: ['观看 · 树星', '点赞 · 泡泡', '转发 · 星砂', '评论 · 极光'],
+    metricLabels: ['Views · Stars', 'Likes · Halo', 'Reposts · Dust', 'Replies · Sky'],
     stars,
     starsMax: TIER_CAPS.stars,
     bubbles,
@@ -161,26 +161,26 @@ export function computeLayerBreakdown(rawViews: number): LayerBreakdown {
   const overdrive = Math.min(1, Math.max(0, views - MAX_TOTAL_TIER_VIEWS) / 100_000);
 
   let activeTier = 0;
-  let stageLabel = '树星萌芽';
+  let stageLabel = 'First Spark';
   if (views >= 70_000) {
     activeTier = 3;
-    stageLabel = views >= 100_000 ? '极光圆满' : '极光初现';
+    stageLabel = views >= 100_000 ? 'Full Aurora' : 'Aurora Rise';
   } else if (views >= 30_000) {
     activeTier = 2;
-    stageLabel = '星河涌动';
+    stageLabel = 'Stardust Galaxy';
   } else if (views >= 10_000) {
     activeTier = 1;
-    stageLabel = '泡泡环绕';
+    stageLabel = 'Bubble Halo';
   } else if (views >= 3_000) {
     activeTier = 0;
-    stageLabel = '繁星成形';
+    stageLabel = 'Starlit Tree';
   }
 
   return {
     mode: 'video',
     views,
     metricValues: [stars, bubbles, stardust, aurora],
-    metricLabels: ['树星', '泡泡', '星砂', '极光'],
+    metricLabels: ['Stars', 'Bubbles', 'Stardust', 'Aurora'],
     stars,
     starsMax: TIER_CAPS.stars,
     bubbles,
@@ -223,8 +223,10 @@ export function formatNumber(n: number): string {
 }
 
 export function formatCompactViews(n: number): string {
-  if (n >= 100_000_000) return `${(n / 100_000_000).toFixed(1)}亿`;
-  if (n >= 10_000) return `${(n / 10_000).toFixed(n >= 100_000 ? 1 : 2)}万`;
+  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`;
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 10_000) return `${(n / 1_000).toFixed(n >= 100_000 ? 0 : 1)}K`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
   return formatNumber(n);
 }
 
@@ -323,7 +325,7 @@ function parseToyVideoItem(item: ToyAuthorVideoItem, authorName = ''): VideoStat
   if (!bvid && !Number.isFinite(views)) return null;
   return {
     bvid: bvid || 'author-video',
-    title: item.title || bvid || '作者关联视频',
+    title: item.title || bvid || 'Linked Video',
     author: authorName,
     views: Math.max(0, Math.floor(Number.isFinite(views) ? views : 0)),
     likes: Number(item.stat?.like ?? item.like ?? 0) || 0,
@@ -368,7 +370,7 @@ export async function fetchAuthorVideoFromToySdk(preferredBvid?: string): Promis
         const sorted = [...list].sort(
           (a, b) => Number(b.pubdate ?? b.created ?? 0) - Number(a.pubdate ?? a.created ?? 0)
         );
-        const themed = sorted.find((v) => /圣诞|星愿|粒子树|christmas/i.test(v.title || ''));
+        const themed = sorted.find((v) => /christmas|starlight|tree|圣诞|星愿/i.test(v.title || ''));
         const chosen = themed ?? sorted[0];
         const parsed = parseToyVideoItem(chosen, authorName);
         if (parsed) return parsed;
@@ -398,7 +400,7 @@ function fetchBilibiliViaJsonp(bvid: string, timeoutMs = 6000): Promise<VideoSta
 
     const timer = window.setTimeout(() => {
       cleanup();
-      reject(new Error('拉取超时，可直接拖动滑块体验各流量阶段'));
+      reject(new Error('Request timed out. Use the slider to preview engagement levels.'));
     }, timeoutMs);
 
     win[cbName] = (json: {
@@ -415,7 +417,7 @@ function fetchBilibiliViaJsonp(bvid: string, timeoutMs = 6000): Promise<VideoSta
       const data = json?.data;
       const stat = data?.stat;
       if (json?.code !== 0 || !data || !stat) {
-        reject(new Error(json?.message || '未找到该视频，请检查 BV 号'));
+        reject(new Error(json?.message || 'Video not found. Please check the link.'));
         return;
       }
       resolve({
@@ -431,7 +433,7 @@ function fetchBilibiliViaJsonp(bvid: string, timeoutMs = 6000): Promise<VideoSta
 
     script.onerror = () => {
       cleanup();
-      reject(new Error('浏览器拦截了跨域接口，可直接粘贴 X 帖子链接或拖动滑块体验'));
+      reject(new Error('Cross-origin video lookup blocked. Paste an X post URL or drag the slider instead.'));
     };
 
     script.src = `https://api.bilibili.com/x/web-interface/view?bvid=${encodeURIComponent(bvid)}&jsonp=jsonp&callback=${cbName}`;
@@ -442,7 +444,7 @@ function fetchBilibiliViaJsonp(bvid: string, timeoutMs = 6000): Promise<VideoSta
 export async function fetchBilibiliVideoStats(rawInput: string): Promise<VideoStatsResult> {
   const bvid = extractBvid(rawInput);
   if (!bvid) {
-    throw new Error('请输入有效的 B 站 BV 号或视频链接（如 BV1xx411c7mD）');
+    throw new Error('Please enter a valid X post URL or video ID.');
   }
 
   const sdk = getToySdk();
