@@ -782,12 +782,13 @@ export class TreeScene {
     const isCores = new Float32Array(totalVerts);
     const colorMixes = new Float32Array(totalVerts);
 
+    const phiHeight = 0.6180339887498949;
     let ptr = 0;
     for (let i = 0; i < capped.length; i++) {
       const comment = capped[i];
-      // Distribute gracefully from lower-mid boughs up to near-crown
-      const frac = capped.length === 1 ? 0.52 : i / (capped.length - 1);
-      const h = 0.14 + frac * 0.74;
+      // Golden-ratio stratified vertical distribution so every window spans base-to-crown evenly
+      const frac = capped.length === 1 ? 0.52 : (i * phiHeight + 0.13) % 1;
+      const h = 0.14 + frac * 0.72;
       const coneR = coneRadiusAt(h);
       const theta = i * goldenAngle + 0.45;
       const r = coneR * 1.12 + 0.24 + (i % 3) * 0.08;
@@ -1172,8 +1173,8 @@ export class TreeScene {
 
       const sx = (this.tmpProjPos.x * 0.5 + 0.5) * width;
       const sy = (-this.tmpProjPos.y * 0.5 + 0.5) * height;
-      // Keep cleanly away from top header & bottom dock
-      if (sx < 40 || sx > width - 40 || sy < 72 || sy > height - 108) continue;
+      // Keep cleanly away from top header, side edges & bottom dock
+      if (sx < 28 || sx > width - 28 || sy < 78 || sy > height - 116) continue;
 
       projected.push({
         comment: anchor.comment,

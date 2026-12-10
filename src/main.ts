@@ -217,7 +217,12 @@ function renderProjectedComments(items: ProjectedComment[]): void {
       whisperNodes.set(id, btn);
     }
 
-    btn.style.transform = `translate3d(${(item.x + 12).toFixed(1)}px, ${(item.y - 14).toFixed(1)}px, 0) scale(${item.scale.toFixed(3)})`;
+    const vw = window.innerWidth;
+    const estWidth = Math.min(224, btn.offsetWidth || 210);
+    const placeLeft = item.x > vw * 0.64;
+    const rawX = placeLeft ? item.x - estWidth - 12 : item.x + 12;
+    const clampedX = Math.max(14, Math.min(vw - estWidth - 14, rawX));
+    btn.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${(item.y - 14).toFixed(1)}px, 0) scale(${item.scale.toFixed(3)})`;
     btn.style.opacity = item.opacity.toFixed(3);
     btn.style.zIndex = String(item.zIndex);
     btn.style.pointerEvents = item.opacity > 0.25 ? 'auto' : 'none';
