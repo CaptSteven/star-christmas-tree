@@ -3,20 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>Starlight Tree · Turn Any X Post Into a 3D Christmas Tree</title>
-    <meta name="description" content="Append any X post URL to transform views, likes, reposts, and real replies into an interactive 3D glowing particle Christmas tree." />
+    <title>Starlight Tree · Turn Any X Post or Bilibili Video Into a 3D Christmas Tree</title>
+    <meta name="description" content="Append any X post or Bilibili video URL to transform views, likes, shares, and real replies into an interactive 3D glowing particle Christmas tree." />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Starlight Tree · Turn Any X Post Into a 3D Christmas Tree" />
-    <meta property="og:description" content="Views become stars, likes bloom into bubbles, reposts swirl into golden stardust, and replies light up the aurora & orbit the tree." />
-    <meta property="og:image" content="https://captsteven.github.io/star-christmas-tree/poster.png" />
+    <meta property="og:title" content="Starlight Tree · Turn Any X Post or Bilibili Video Into a 3D Christmas Tree" />
+    <meta property="og:description" content="Views become stars, likes bloom into bubbles, shares swirl into golden stardust, and replies light up the aurora & orbit the tree." />
+    <meta property="og:image" content="https://starlight-tree.captsteven.workers.dev/poster.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Starlight Tree · Turn Any X Post Into a 3D Christmas Tree" />
-    <meta name="twitter:description" content="Append any X post URL to turn views, likes, reposts, and real replies into a glowing 3D particle Christmas tree." />
-    <meta name="twitter:image" content="https://captsteven.github.io/star-christmas-tree/poster.png" />
+    <meta name="twitter:title" content="Starlight Tree · Turn Any X Post or Bilibili Video Into a 3D Christmas Tree" />
+    <meta name="twitter:description" content="Append any X or Bilibili link to turn views, likes, shares, and real replies into a glowing 3D particle Christmas tree." />
+    <meta name="twitter:image" content="https://starlight-tree.captsteven.workers.dev/poster.png" />
     <script src="https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js"></script>
-    <script type="module" crossorigin src="./assets/index-5q434Zyd.js"></script>
+    <script type="module" crossorigin src="./assets/index-DlwzQWIy.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/vendor-CD_Kdt_i.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-BpECKIyW.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-VWOYvoAy.css">
   </head>
   <body>
     <main id="stage" aria-label="Interactive 3D starlight Christmas tree in falling snow"></main>
@@ -42,14 +42,29 @@
     <header id="brand-badge" class="hud-element">
       <div class="brand-row">
         <span class="brand-star" aria-hidden="true">✦</span>
-        <h1 class="brand-title">Starlight Tree</h1>
+        <h1 id="brand-title" class="brand-title">Starlight Tree</h1>
         <span id="theme-tag" class="theme-tag">Aurora Prism</span>
       </div>
       <div class="brand-meta">
         <span id="live-dot" class="live-dot" aria-hidden="true"></span>
-        <span id="meta-text">Append any X post URL · Turn engagement & replies into starlight</span>
+        <span id="meta-text">Append any X or Bilibili link · Turn engagement & replies into starlight</span>
       </div>
     </header>
+
+    <!-- Top-right 5-language glass switcher -->
+    <div id="lang-switcher" class="lang-switcher hud-element">
+      <button id="btn-lang" class="lang-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Switch language">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5" />
+          <path d="M2.5 12h19M12 2.5a14.5 14.5 0 0 1 0 19M12 2.5a14.5 14.5 0 0 0 0 19" />
+        </svg>
+        <span id="lang-label" class="lang-label">EN</span>
+        <svg class="lang-chevron" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
+      </button>
+      <div id="lang-menu" class="lang-menu" role="listbox" aria-label="Switch language" hidden></div>
+    </div>
 
     <!-- Signature 2x2 arrival counter (fades out once particles coalesce) -->
     <section id="arrival-overlay" class="arrival-overlay" aria-live="polite">
@@ -78,12 +93,12 @@
       </div>
     </section>
 
-    <!-- Floating X engagement control drawer (opens cleanly above dock) -->
-    <section id="traffic-panel" class="traffic-panel hud-element" aria-label="X post and engagement controls" hidden>
+    <!-- Floating X / Bilibili engagement control drawer -->
+    <section id="traffic-panel" class="traffic-panel hud-element" aria-label="X and Bilibili engagement controls" hidden>
       <div class="panel-header">
         <div>
-          <div class="panel-title">X Post Starlight Sync</div>
-          <div id="bound-source-label" class="panel-subtitle">Append any X link to the URL, or paste a post below</div>
+          <div id="panel-title" class="panel-title">X &amp; Bilibili Starlight Sync</div>
+          <div id="bound-source-label" class="panel-subtitle">Append an X or Bilibili link to the URL, or paste one below</div>
         </div>
         <button id="btn-close-panel" class="icon-mini" type="button" title="Close panel" aria-label="Close panel">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -92,14 +107,14 @@
         </button>
       </div>
 
-      <!-- Universal X URL sync bar -->
+      <!-- Universal X + Bilibili URL sync bar -->
       <form id="source-form" class="bili-form" autocomplete="off">
         <input
           id="source-input"
           class="bili-input"
           type="text"
-          placeholder="Paste an X post URL (x.com/user/status/...)…"
-          aria-label="X post URL"
+          placeholder="Paste an X or Bilibili URL (x.com / bilibili.com / BV / b23.tv)…"
+          aria-label="X or Bilibili URL"
         />
         <button id="btn-source-sync" class="bili-btn" type="submit">Sync</button>
       </form>
@@ -136,7 +151,7 @@
       <!-- Quick growth presets & slider -->
       <div class="slider-block">
         <div class="slider-top">
-          <label for="views-input" class="field-label">Preview Engagement</label>
+          <label id="preview-label" for="views-input" class="field-label">Preview Engagement</label>
           <div class="views-input-wrap">
             <input
               id="views-input"
@@ -148,7 +163,7 @@
               value="48000"
               aria-label="Views count"
             />
-            <span class="views-unit">views</span>
+            <span id="views-unit" class="views-unit">views</span>
           </div>
         </div>
         <input
@@ -173,14 +188,15 @@
           placeholder="Write a wish to orbit as starlight on the tree…"
           aria-label="Add a wish comment"
         />
-        <button class="bili-btn" type="submit">Hang Wish</button>
+        <button id="btn-hang-wish" class="bili-btn" type="submit">Hang Wish</button>
       </form>
 
-      <!-- Share & try real X post bar -->
+      <!-- Try live X / Bilibili & share -->
       <div class="share-row">
+        <button id="btn-demo-x" class="share-btn" type="button">Try Live X</button>
+        <button id="btn-demo-bili" class="share-btn" type="button">Try Bilibili</button>
         <button id="btn-copy-link" class="share-btn" type="button">Copy Link</button>
         <button id="btn-share-x" class="share-btn share-btn-x" type="button">Share on X</button>
-        <button id="btn-demo-x" class="share-btn" type="button">Try Live X Post</button>
       </div>
     </section>
 
@@ -193,7 +209,7 @@
 
       <span class="dock-divider" aria-hidden="true"></span>
 
-      <button id="btn-traffic" class="traffic-trigger" type="button" aria-expanded="false" title="Link an X post or adjust engagement">
+      <button id="btn-traffic" class="traffic-trigger" type="button" aria-expanded="false" title="Sync an X post / Bilibili video or adjust engagement">
         <span class="traffic-pulse" aria-hidden="true"></span>
         <span id="dock-views" class="dock-views">48,000</span>
         <span id="dock-stage" class="dock-stage">Aurora Bloom</span>
