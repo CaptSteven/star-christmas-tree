@@ -13,10 +13,11 @@
     <meta name="twitter:title" content="Starlight Tree · Turn Any X Post or Bilibili Video Into a 3D Christmas Tree" />
     <meta name="twitter:description" content="Append any X or Bilibili link to turn views, likes, shares, and real replies into a glowing 3D particle Christmas tree." />
     <meta name="twitter:image" content="https://starlight-tree.captsteven.workers.dev/poster.png" />
+    <script>document.documentElement.classList.add('is-booting');</script>
     <script src="https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js"></script>
-    <script type="module" crossorigin src="./assets/index-CcNDT-og.js"></script>
+    <script type="module" crossorigin src="./assets/index-CiC7wmRS.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/vendor-CD_Kdt_i.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-VWOYvoAy.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-4C7Tjfcs.css">
   </head>
   <body>
     <main id="stage" aria-label="Interactive 3D starlight Christmas tree in falling snow"></main>
@@ -64,6 +65,12 @@
         </svg>
       </button>
       <div id="lang-menu" class="lang-menu" role="listbox" aria-label="Switch language" hidden></div>
+    </div>
+
+    <!-- Quiet centered loader shown only while fetching an appended X/Bilibili link -->
+    <div id="source-loader" class="source-loader" hidden aria-live="polite">
+      <span class="loader-star" aria-hidden="true">✦</span>
+      <span id="source-loader-text">Gathering starlight…</span>
     </div>
 
     <!-- Signature 2x2 arrival counter (fades out once particles coalesce) -->
